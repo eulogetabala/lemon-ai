@@ -616,12 +616,16 @@ export function SourceNotice({
       <ul className="mt-4 flex flex-col gap-2">
         {sources.map((s) => {
           const Icon = ICON_MAP[s.platform] || FacebookIcon;
+          const message =
+            s.note && !noteIsPublicFallback(s.note)
+              ? s.note
+              : "synchronisé, mais aucune publication sur cette période.";
           return (
             <li key={s.platform} className="flex items-start gap-2.5 rounded-xl bg-slate-50 px-3.5 py-3 text-sm">
               <HugeiconsIcon icon={Icon} className="mt-0.5 size-4 shrink-0 text-slate-600" />
               <p className="text-slate-600">
                 <span className="font-semibold text-slate-900">{PLATFORM_LABEL[s.platform] ?? s.platform} : </span>
-                {s.note || "synchronisé, mais aucune publication sur cette période."}
+                {message}
               </p>
             </li>
           );
@@ -651,9 +655,11 @@ export function SourceNotice({
 }
 
 /**
- * Partial-collection banner: some posts were collected but a source still
- * reports a limitation (missing Meta permissions, scraping fallback…). It has
- * to stay visible, otherwise unavailable stats read as real zeros.
+ * Partial-collection banner: only sources that still report a *real* problem
+ * (missing Meta permissions, provider errors…) are shown. Public-page fallbacks
+ * ("Données Facebook/LinkedIn publiques — …") are the normal outcome for
+ * competitor pages, not a fault — showing them to end users reads as a bug, so
+ * they are filtered out here.
  */
 export function SyncNote({
   sources,
@@ -666,35 +672,23 @@ export function SyncNote({
   syncing: boolean;
   onReconnect?: () => void;
 }) {
-  const notes = sources.filter((s) => s.note);
+  const notes = sources.filter((s) => s.note && !noteIsPublicFallback(s.note));
   if (notes.length === 0) return null;
   const needsReconnect = notes.some((s) => noteNeedsMetaReconnect(s.note));
-  // Reading a competitor's Page from the public page is Meta's normal answer,
-  // not a fault: keep that note informational so it stops reading as a bug.
-  const benign = notes.every((s) => noteIsPublicFallback(s.note));
 
   return (
-    <div
-      className={cn(
-        "mb-6 rounded-2xl border p-4",
-        benign ? "border-slate-200 bg-slate-50/70" : "border-amber-200 bg-amber-50/70",
-      )}
-    >
+    <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <ul className="flex flex-col gap-2">
           {notes.map((s) => {
             const Icon = ICON_MAP[s.platform] || FacebookIcon;
-            const isPublic = noteIsPublicFallback(s.note);
             return (
               <li key={s.platform} className="flex items-start gap-2.5 text-sm">
-                <HugeiconsIcon
-                  icon={Icon}
-                  className={cn("mt-0.5 size-4 shrink-0", isPublic ? "text-slate-500" : "text-amber-700")}
-                />
-                <p className={cn("max-w-[70ch]", isPublic ? "text-slate-600" : "text-amber-900")}>
+                <HugeiconsIcon icon={Icon} className="mt-0.5 size-4 shrink-0 text-amber-700" />
+                <p className="max-w-[70ch] text-amber-900">
                   <span className="font-semibold">
                     {PLATFORM_LABEL[s.platform] ?? s.platform}
-                    {isPublic ? " en données publiques — " : " incomplet — "}
+                    {" incomplet — "}
                   </span>
                   {s.note}
                 </p>
@@ -720,10 +714,7 @@ export function SyncNote({
             onClick={onSync}
             disabled={syncing}
             className={cn(
-              "rounded-lg border bg-white px-3.5 py-1.5 text-xs font-semibold hover:bg-slate-50 disabled:opacity-60",
-              benign
-                ? "border-slate-300 text-slate-700"
-                : "border-amber-300 text-amber-900 hover:bg-amber-100",
+              "rounded-lg border border-amber-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60",
               focusRing,
             )}
           >

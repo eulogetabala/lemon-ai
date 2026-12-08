@@ -241,7 +241,7 @@ const ContentTextarea = ({
 
   return (
     <div className={cn("flex flex-col h-full", className)}>
-      <div className="mb-2 flex items-center gap-1 border-b border-border/70 pb-2">
+      <div className="mb-2 flex flex-wrap items-center gap-1 border-b border-border/70 pb-2">
         {toolButtons.map(({ label, command, value: valueArg, icon: Icon }) => (
           <Button
             key={command}
@@ -382,26 +382,27 @@ const ContentTextarea = ({
         className={cn(
           "min-w-0 w-full overflow-y-auto outline-none text-sm leading-7 text-foreground",
           "empty:before:content-[attr(data-placeholder)] empty:before:text-muted-foreground empty:before:pointer-events-none",
+          "min-h-[140px] max-h-[220px] sm:min-h-(--editor-min-h) sm:max-h-(--editor-min-h)",
           disabled && "cursor-not-allowed opacity-60",
           contentClass,
         )}
-        style={{ minHeight: `${minHeight}px`, maxHeight: `${minHeight}px` }}
+        style={{ "--editor-min-h": `${minHeight}px` } as React.CSSProperties}
       />
 
-      <div className="shrink-0 space-y-0 mt-3">
-        <div className="flex items-center gap-3">
+      <div className="shrink-0 space-y-2 mt-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <div
             onClick={() => !isUploading && !disabled && fileInputRef.current?.click()}
             className={cn(
-              `group shrink-0 w-full max-w-[240px] border border-dashed border-muted-foreground/25
+              `group shrink-0 w-full sm:max-w-[240px] border border-dashed border-muted-foreground/25
                rounded-xl flex flex-col items-center justify-center gap-2 cursor-pointer
-               hover:border-primary/60 hover:bg-primary/5 transition-all mb-3 px-3 py-4 shadow-sm`,
+               hover:border-primary/60 hover:bg-primary/5 transition-all px-3 py-3.5 shadow-sm`,
               (isUploading || disabled) && "opacity-50 cursor-not-allowed",
               disabled && "grayscale"
             )}
           >
             {isUploading ? <Spinner /> : <ImagePlus className="h-5 w-5 text-muted-foreground group-hover:text-primary" />}
-            <span className="text-sm font-medium text-muted-foreground group-hover:text-primary">
+            <span className="text-center text-sm font-medium text-muted-foreground group-hover:text-primary">
               {isUploading ? "Envoi..." : "Ajouter une image ou une vidéo"}
             </span>
             <span className="text-[11px] text-muted-foreground/80">JPG, PNG, MP4, MOV</span>
@@ -416,7 +417,7 @@ const ContentTextarea = ({
           />
 
           {images.length > 0 && (
-            <div className="flex gap-3 w-full max-w-[460px] overflow-x-auto pb-2">
+            <div className="flex min-w-0 flex-1 gap-3 overflow-x-auto pb-1">
               {images.map((image, index) => (
                 <div
                   key={image.key || index}

@@ -14,6 +14,7 @@ import {
   FB_PUBLIC_NOTE_PREFIX,
   IG_PAGE_REQUIREMENT,
   IG_REQUIRED_SCOPES,
+  LI_PUBLIC_NOTE_PREFIX,
   metaScopeAdvice,
   shortProviderError,
 } from "@/lib/competitor-sync-notes"
@@ -775,45 +776,6 @@ export function parseInstagramPublicHtml(html: string, username: string): Fetche
   }
 }
 
-function toLinkedInOrganizationUrn(id: string): string {
-  const value = String(id || "").trim()
-  if (!value) return ""
-  if (value.startsWith("urn:li:organization:")) return value
-  if (value.startsWith("urn:li:")) return value
-  return `urn:li:organization:${value}`
-}
-
-function parseLinkedInFollowerElements(elements: any[]): number {
-  let max = 0
-  for (const el of elements ?? []) {
-    const fc = el?.followerCounts
-    if (fc && typeof fc === "object" && !Array.isArray(fc)) {
-      const organic = Number(fc.organicFollowerCount ?? 0)
-      const paid = Number(fc.paidFollowerCount ?? 0)
-      const total = Number(fc.totalFollowerCount ?? organic + paid)
-      if (Number.isFinite(total) && total > max) max = total
-    }
-    for (const bag of [el?.followerCountsByRegion, el?.followerCountsByCountry, el?.followerCountsByStaffCountRange]) {
-      if (!Array.isArray(bag)) continue
-      for (const row of bag) {
-        const counts = row?.followerCounts
-        if (counts && typeof counts === "object" && !Array.isArray(counts)) {
-          const organic = Number(counts.organicFollowerCount ?? 0)
-          const paid = Number(counts.paidFollowerCount ?? 0)
-          const total = organic + paid
-          if (total > max) max = total
-        } else if (Array.isArray(counts)) {
-          for (const c of counts) {
-            const n = Number(c?.count ?? 0)
-            if (n > max) max = n
-          }
-        }
-      }
-    }
-  }
-  return max
-}
-
 /** Public LinkedIn company page scrape (followers + recent activity when exposed). */
 export async function fetchPublicLinkedinCompany(slug: string): Promise<FetchedPage> {
   if (!slug) return { posts: [], note: "Identifiant de page LinkedIn manquant." }
@@ -966,7 +928,7 @@ export function parseLinkedinCompanyHtml(html: string, slug: string): FetchedPag
     posts,
     note:
       posts.length > 0 || followers
-        ? "Données LinkedIn publiques — l’API officielle ne couvre pas les pages concurrentes."
+        ? `${LI_PUBLIC_NOTE_PREFIX} — l’API officielle ne couvre pas les pages concurrentes.`
         : `Aucune donnée publique exploitable pour la page LinkedIn « ${slug} ».`,
   }
 }
@@ -1328,103 +1290,24 @@ async function resolveInstagramBusinessAccount(
   return null
 }
 
-async function fetchLinkedinPage(row: CompetitorPlatformRow, cred: Credential): Promise<FetchedPage> {
+/**
+ * LinkedIn competitor data is public-only. The official Marketing API's
+ * `organizations` finder (q=vanityName) requires the r_organization_social
+ * scope and only ever returns pages the authenticated member administers, so it
+ * can never read a competitor's page — every call ends in
+ * 403 organizations.FINDER-vanityName. We skip the API entirely and read the
+ * public company page instead.
+ */
+async function fetchLinkedinPage(row: CompetitorPlatformRow, _cred: Credential): Promise<FetchedPage> {
   const slug = usernameFromHandle(row.handle) || usernameFromHandle(row.profile_url)
   if (!slug) return { posts: [], note: "Identifiant de page LinkedIn manquant." }
 
-  let apiNote = ""
-  if (cred?.token) {
-    try {
-      const auth = {
-        headers: {
-          Authorization: `Bearer ${cred.token}`,
-          "X-Restli-Protocol-Version": "2.0.0",
-          Accept: "application/json",
-        },
-      }
-
-      // 1. Resolve the organization by vanity name.
-      const org = await fetchJson(
-        `https://api.linkedin.com/v2/organizations?q=vanityName&vanityName=${encodeURIComponent(slug)}`,
-        auth,
-      )
-      const rawId = org?.elements?.[0]?.id
-      const orgUrn = toLinkedInOrganizationUrn(String(rawId ?? ""))
-      if (orgUrn) {
-        const encodedUrn = encodeURIComponent(orgUrn)
-
-        // 2. Follower statistics (owned pages only — competitor orgs usually 403).
-        let followers = 0
-        try {
-          const followersData = await fetchJson(
-            `https://api.linkedin.com/v2/organizationalEntityFollowerStatistics?q=organizationalEntity&organizationalEntity=${encodedUrn}`,
-            auth,
-          )
-          followers = parseLinkedInFollowerElements(followersData?.elements ?? [])
-        } catch (err) {
-          apiNote = (err as Error).message
-        }
-
-        // 3. Posts published by the organization (owned pages).
-        let posts: FetchedPost[] = []
-        try {
-          const postsData = await fetchJson(
-            `https://api.linkedin.com/v2/ugcPosts?q=authors&authors=List(${encodedUrn})&count=50&sortBy=LAST_MODIFIED`,
-            auth,
-          )
-          posts = (postsData?.elements ?? []).map((p: any) => {
-            const share = p.specificContent?.["com.linkedin.ugc.ShareContent"]
-            const media = share?.media?.[0]
-            const id = String(p.id ?? "")
-            return {
-              providerPostId: id,
-              content: share?.shareCommentary?.text ?? "",
-              mediaUrl: media?.originalUrl ?? null,
-              postUrl: p.permalinkUrl ?? `https://www.linkedin.com/feed/update/${id}`,
-              publishedAt: p.created?.time
-                ? new Date(p.created.time).toISOString()
-                : new Date().toISOString(),
-              likes: 0,
-              comments: 0,
-              shares: 0,
-              views: 0,
-              impressions: 0,
-            } satisfies FetchedPost
-          })
-        } catch (err) {
-          apiNote = apiNote || (err as Error).message
-        }
-
-        if (posts.length > 0 || followers > 0) {
-          return { followers: followers || undefined, posts }
-        }
-      } else {
-        apiNote = "organisation LinkedIn introuvable via vanityName"
-      }
-    } catch (err) {
-      apiNote = (err as Error).message
-    }
-  } else {
-    apiNote = "Aucun compte LinkedIn connecté"
-  }
-
-  // Official Marketing API only covers pages you administer. For competitors,
-  // fall back to the public company page (followers + activity when exposed).
   const pub = await fetchPublicLinkedinCompany(slug)
-  if (pub.posts.length > 0 || pub.followers) {
-    return {
-      ...pub,
-      note: apiNote
-        ? `API LinkedIn limitée (${apiNote}) — ${pub.note}`
-        : pub.note,
-    }
-  }
+  if (pub.posts.length > 0 || pub.followers) return pub
 
   return {
     posts: [],
-    note: apiNote
-      ? `LinkedIn : aucune donnée API ni publique (${apiNote}). Vérifiez le slug /company/… et reconnectez LinkedIn avec r_organization_social si c’est votre propre page.`
-      : "LinkedIn : aucune donnée récupérée pour cette page concurrente.",
+    note: `LinkedIn : aucune donnée publique récupérée pour « ${slug} ». Vérifiez le slug /company/… — l'API officielle de LinkedIn ne couvre pas les pages concurrentes.`,
   }
 }
 
@@ -1465,6 +1348,9 @@ export async function getPlatformCredential(
   platform: string,
 ): Promise<Credential> {
   if (platform === "instagram") return getMetaCredentials(supabase, userId)
+  // LinkedIn competitor data is read from the public page only: the official
+  // API cannot read pages the user does not administer, so no token is needed.
+  if (platform === "linkedin") return null
   const credentialPlatform = platform
 
   const typeRes = await supabase

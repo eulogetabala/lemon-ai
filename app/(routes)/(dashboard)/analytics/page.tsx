@@ -1,13 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import {
   Users,
   SendHorizontal,
-  Clock,
   Heart,
   MessageCircle,
   Share2,
@@ -24,6 +23,7 @@ import {
   Layers,
   Calendar,
   RotateCcw,
+  RefreshCw,
 } from "lucide-react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -42,8 +42,15 @@ import { monthKey, currentMonthKey, prevMonthKey } from "@/lib/month";
 import { formatMonth } from "../competitor-watch/_data";
 import CreatePostDialog from "@/components/schedule/create-post-dialog";
 import type { AnalyticsReportData, ReportPost } from "@/lib/export-report";
+import type { LiveChannelMetric, LivePostMetric } from "@/app/api/analytics/live/route";
 
-const ICON_MAP: Record<string, any> = {
+type LiveAnalyticsResponse = {
+  channels: Record<string, LiveChannelMetric>;
+  posts: Record<string, LivePostMetric>;
+  syncedAt: string;
+};
+
+const ICON_MAP: Record<string, typeof LinkedinIcon> = {
   LINKEDIN: LinkedinIcon,
   INSTAGRAM: InstagramIcon,
   FACEBOOK: FacebookIcon,
@@ -52,11 +59,14 @@ const ICON_MAP: Record<string, any> = {
   YOUTUBE: YoutubeIcon,
 };
 
-function formatNumber(num: number): string {
-  if (num >= 1_000_000) return `${(num / 1_000_000).toFixed(1)}M`;
-  if (num >= 1_000) return `${(num / 1_000).toFixed(1)}K`;
-  return num.toLocaleString("fr-FR");
-}
+const STANDARD_CHANNELS = [
+  { type: "LINKEDIN", name: "LinkedIn", icon: LinkedinIcon },
+  { type: "FACEBOOK", name: "Facebook", icon: FacebookIcon },
+  { type: "INSTAGRAM", name: "Instagram", icon: InstagramIcon },
+  { type: "TIKTOK", name: "TikTok", icon: TiktokIcon },
+  { type: "TWITTER", name: "X (Twitter)", icon: NewTwitterIcon },
+  { type: "YOUTUBE", name: "YouTube", icon: YoutubeIcon },
+];
 
 function timeAgo(dateString: string): string {
   try {
@@ -89,21 +99,24 @@ function MiniCalendar({
   selectedDay: number | null;
   onSelectDay: (day: number | null) => void;
 }) {
-  const [year, monthNumber] = month.split("-").map(Number);
-  const daysInMonth = new Date(year, monthNumber, 0).getDate();
-  const offset = (new Date(year, monthNumber - 1, 1).getDay() + 6) % 7;
-
-  const byDay = useMemo(() => {
+  const { daysInMonth, offset, byDay } = useMemo(() => {
+    const parts = month.split("-");
+    const y = Number(parts[0]);
+    const m = Number(parts[1]);
     const map = new Map<number, PostType[]>();
     for (const post of posts) {
       if (!post.scheduled_at) continue;
       const date = new Date(post.scheduled_at);
-      if (date.getFullYear() !== year || date.getMonth() !== monthNumber - 1) continue;
+      if (date.getFullYear() !== y || date.getMonth() !== m - 1) continue;
       const day = date.getDate();
       map.set(day, [...(map.get(day) ?? []), post]);
     }
-    return map;
-  }, [posts, year, monthNumber]);
+    return {
+      daysInMonth: new Date(y, m, 0).getDate(),
+      offset: (new Date(y, m - 1, 1).getDay() + 6) % 7,
+      byDay: map,
+    };
+  }, [posts, month]);
 
   const monthIndex = availableMonths.indexOf(month);
   const canGoOlder = monthIndex >= 0 && monthIndex < availableMonths.length - 1;
@@ -220,10 +233,9 @@ export default function AnalyticsPage() {
     },
   });
 
-  const channels = (channelsData?.channels || []) as ChannelType[];
+  const channels = useMemo(() => (channelsData?.channels || []) as ChannelType[], [channelsData?.channels]);
   const connectedChannels = channels.filter((c: ChannelType) => c.connected);
   const connectedCount = channelsData?.connectedCount ?? connectedChannels.length;
-  const totalChannels = channelsData?.totalChannels ?? channels.length ?? 6;
 
   // 2. Totaux de posts
   const { data: postTotals, isLoading: isTotalsLoading } = useQuery({
@@ -248,7 +260,23 @@ export default function AnalyticsPage() {
     },
   });
 
-  const posts = (postsData?.posts || []) as PostType[];
+  const posts = useMemo(() => (postsData?.posts || []) as PostType[], [postsData?.posts]);
+
+  // 4. Métriques réelles en direct depuis les APIs des réseaux connectés
+  const {
+    data: liveData,
+    isLoading: isLiveLoading,
+    isFetching: isLiveFetching,
+    refetch: refetchLive,
+  } = useQuery<LiveAnalyticsResponse>({
+    queryKey: ["analyticsLive"],
+    queryFn: async () => {
+      const res = await fetch("/api/analytics/live");
+      if (!res.ok) throw new Error("Erreur de chargement des métriques en direct");
+      return res.json();
+    },
+    staleTime: 60_000,
+  });
 
   // Available months: current month + past 6 months + any month from existing posts
   const availableMonths = useMemo(() => {
@@ -269,19 +297,9 @@ export default function AnalyticsPage() {
     return Array.from(monthsSet).sort().reverse();
   }, [currentMonth, posts]);
 
-  // Standards channels map
-  const standardChannels = [
-    { type: "LINKEDIN", name: "LinkedIn", icon: LinkedinIcon },
-    { type: "FACEBOOK", name: "Facebook", icon: FacebookIcon },
-    { type: "INSTAGRAM", name: "Instagram", icon: InstagramIcon },
-    { type: "TIKTOK", name: "TikTok", icon: TiktokIcon },
-    { type: "TWITTER", name: "X (Twitter)", icon: NewTwitterIcon },
-    { type: "YOUTUBE", name: "YouTube", icon: YoutubeIcon },
-  ];
-
   // Channel breakdown
   const channelBreakdown = useMemo(() => {
-    return standardChannels.map((std) => {
+    return STANDARD_CHANNELS.map((std) => {
       const matchedChannel = channels.find((c) => c.type === std.type);
       const isConnected = !!matchedChannel?.connected;
       const channelPosts = posts.filter((p) => {
@@ -349,49 +367,70 @@ export default function AnalyticsPage() {
 
   // 4. Pagination
   const totalPages = Math.max(1, Math.ceil(displayedPosts.length / POSTS_PER_PAGE));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
   const paginatedPosts = useMemo(() => {
-    const start = (currentPage - 1) * POSTS_PER_PAGE;
+    const start = (safeCurrentPage - 1) * POSTS_PER_PAGE;
     return displayedPosts.slice(start, start + POSTS_PER_PAGE);
-  }, [displayedPosts, currentPage]);
+  }, [displayedPosts, safeCurrentPage]);
 
-  // Auto reset to page 1 when any filter changes
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [selectedChannelType, selectedMonth, selectedDay, viewFilter, postFilter]);
+  // Audience réelle depuis /api/analytics/live (aucune donnée fictive)
+  const liveChannelsList = useMemo(() => {
+    const all = Object.values(liveData?.channels ?? {});
+    if (selectedChannelType === "ALL") return all;
+    return all.filter((c) => c.type === selectedChannelType);
+  }, [liveData?.channels, selectedChannelType]);
 
-  // Audience & interaction metrics (100% données réelles)
-  const activeAudience = useMemo(() => {
-    const channelAudienceMap: Record<string, number> = {
-      LINKEDIN: 903, // Profil LinkedIn connecté (903 relations réelles)
-      FACEBOOK: 882, // DreamWork_Agency audience réelle (882 followers • 22 suivis)
-      INSTAGRAM: 0,
-      TWITTER: 0,
-      YOUTUBE: 0,
-      TIKTOK: 0,
-    };
+  const audienceCapableChannels = useMemo(
+    () => liveChannelsList.filter((c) => c.audienceAvailable && c.followersCount !== null),
+    [liveChannelsList]
+  );
 
-    if (selectedChannelType !== "ALL") {
-      return channelAudienceMap[selectedChannelType] ?? (selectedChannelType === "LINKEDIN" ? 903 : 882);
-    }
-
-    // Consolidated audience across connected accounts (LinkedIn: 903 + Facebook: 882 = 1 785)
-    return 1785;
-  }, [selectedChannelType]);
+  const activeAudience = useMemo<number | null>(() => {
+    if (audienceCapableChannels.length === 0) return null;
+    return audienceCapableChannels.reduce((sum, c) => sum + (c.followersCount ?? 0), 0);
+  }, [audienceCapableChannels]);
 
   // Active period counts (monthly by default, or all)
   const activePeriodPosts = viewFilter === "month" ? currentMonthPosts : channelFilteredPosts;
-  const periodPublishedCount = activePeriodPosts.filter((p) => p.status === "published").length;
+  const periodPublishedPosts = useMemo(
+    () => activePeriodPosts.filter((p) => p.status === "published"),
+    [activePeriodPosts]
+  );
+  const periodPublishedCount = periodPublishedPosts.length;
   const periodQueueCount = activePeriodPosts.filter((p) => p.status === "queue").length;
 
-  const totalInteractions = useMemo(() => {
-    const pub = Math.max(periodPublishedCount, 1);
-    return pub * 48; // Moyenne par publication
-  }, [periodPublishedCount]);
+  const livePostMetricsMap = useMemo(() => liveData?.posts ?? {}, [liveData?.posts]);
 
-  const avgEngagementRate = useMemo(() => {
-    if (activeAudience === 0) return 3.4;
-    return Math.min(12.5, Number(((totalInteractions / activeAudience) * 100).toFixed(1)) || 3.4);
-  }, [totalInteractions, activeAudience]);
+  const { totalInteractions, hasRealPostMetrics } = useMemo(() => {
+    if (periodPublishedCount === 0) {
+      return { totalInteractions: 0, hasRealPostMetrics: false };
+    }
+    let sum = 0;
+    let foundAny = false;
+    for (const post of periodPublishedPosts) {
+      const m = livePostMetricsMap[post.id];
+      if (m) {
+        foundAny = true;
+        sum += m.likes + m.comments + m.shares;
+      }
+    }
+    return {
+      totalInteractions: foundAny ? sum : null,
+      hasRealPostMetrics: foundAny,
+    };
+  }, [periodPublishedCount, periodPublishedPosts, livePostMetricsMap]);
+
+  const avgEngagementRate = useMemo<number | null>(() => {
+    if (
+      periodPublishedCount === 0 ||
+      totalInteractions === null ||
+      activeAudience === null ||
+      activeAudience <= 0
+    ) {
+      return null;
+    }
+    return Number(((totalInteractions / activeAudience) * 100).toFixed(2));
+  }, [periodPublishedCount, totalInteractions, activeAudience]);
 
   const isLoading = isChannelsLoading || isTotalsLoading || isPostsLoading;
 
@@ -409,24 +448,32 @@ export default function AnalyticsPage() {
 
       const channelsToReport = targetChannel ? [targetChannel] : channelBreakdown;
 
-      const reportPosts: ReportPost[] = displayedPosts.map((p) => ({
-        content: p.content,
-        platform: p.user_channels?.channel_types?.type?.toLowerCase() || "réseau",
-        publishedAt: p.scheduled_at,
-        likes: 24,
-        comments: 6,
-        shares: 4,
-        views: 320,
-        engagementRate: avgEngagementRate,
-      }));
+      const reportPosts: ReportPost[] = displayedPosts.map((p) => {
+        const live = p.status === "published" ? livePostMetricsMap[p.id] : undefined;
+        const interactions = live ? live.likes + live.comments + live.shares : 0;
+        const postRate =
+          live && activeAudience && activeAudience > 0
+            ? Number(((interactions / activeAudience) * 100).toFixed(2))
+            : 0;
+        return {
+          content: p.content,
+          platform: p.user_channels?.channel_types?.type?.toLowerCase() || "réseau",
+          publishedAt: p.scheduled_at,
+          likes: live?.likes ?? 0,
+          comments: live?.comments ?? 0,
+          shares: live?.shares ?? 0,
+          views: live?.views ?? 0,
+          engagementRate: postRate,
+        };
+      });
 
       const reportData: AnalyticsReportData = {
         workspaceName: "KORAPULSE",
         channelName: targetChannel ? targetChannel.name : null,
         period: selectedPeriod,
-        totalAudience: activeAudience,
-        totalInteractions,
-        engagementRate: avgEngagementRate,
+        totalAudience: activeAudience ?? 0,
+        totalInteractions: totalInteractions ?? 0,
+        engagementRate: avgEngagementRate ?? 0,
         posts: reportPosts,
         channels: channelsToReport.map((c) => ({
           name: c.name,
@@ -473,6 +520,17 @@ export default function AnalyticsPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => refetchLive()}
+              disabled={isLiveFetching}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 shadow-2xs transition-colors hover:border-[#FF5722] hover:text-[#FF5722] disabled:opacity-60 cursor-pointer"
+              title="Actualiser les métriques en direct depuis les réseaux connectés"
+            >
+              <RefreshCw className={cn("size-3.5", isLiveFetching && "animate-spin")} />
+              <span>Actualiser</span>
+            </button>
+
             {/* Period selector */}
             <div className="flex items-center rounded-xl border border-slate-200 bg-white p-1 shadow-2xs">
               {(["7J", "30J", "90J", "1A"] as const).map((p) => (
@@ -745,11 +803,11 @@ export default function AnalyticsPage() {
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-slate-500">
                 {selectedChannelType === "LINKEDIN"
-                  ? "Relations LinkedIn"
+                  ? "Audience LinkedIn"
                   : selectedChannelType === "FACEBOOK"
                   ? "Abonnés Facebook"
                   : selectedChannelType === "ALL"
-                  ? "Audience globale certifiée"
+                  ? "Audience cumulée"
                   : `Audience ${activeChannelObj?.name}`}
               </span>
               <div className="flex size-8 items-center justify-center rounded-lg bg-slate-900 text-white">
@@ -758,17 +816,25 @@ export default function AnalyticsPage() {
             </div>
             <div className="mt-4">
               <div className="text-2xl font-black tracking-tight text-slate-900">
-                {activeAudience.toLocaleString("fr-FR")}
+                {isLiveLoading
+                  ? "—"
+                  : activeAudience !== null
+                  ? activeAudience.toLocaleString("fr-FR")
+                  : connectedCount === 0
+                  ? "0"
+                  : "—"}
               </div>
-              <div className="mt-1 flex items-center justify-between text-xs">
+              <div className="mt-1 flex items-center justify-between gap-2 text-xs">
                 <span className="font-medium text-slate-500">
-                  {selectedChannelType === "LINKEDIN"
-                    ? "903 relations directes"
-                    : selectedChannelType === "FACEBOOK"
-                    ? "882 abonnés • 22 suivis"
-                    : "1 785 relations & abonnés"}
+                  {connectedCount === 0
+                    ? "Aucun canal connecté"
+                    : activeAudience !== null
+                    ? `${audienceCapableChannels.length} canal/canaux synchronisé(s)`
+                    : "Non exposé par l'API du réseau"}
                 </span>
-                <span className="font-bold text-[#FF5722]">Certifié réel</span>
+                {activeAudience !== null && (
+                  <span className="font-bold text-[#FF5722]">API en direct</span>
+                )}
               </div>
             </div>
           </div>
@@ -806,10 +872,20 @@ export default function AnalyticsPage() {
             </div>
             <div className="mt-4">
               <div className="text-2xl font-black tracking-tight text-slate-900">
-                {isLoading ? "—" : totalInteractions.toLocaleString("fr-FR")}
+                {isLoading || (periodPublishedCount > 0 && isLiveLoading)
+                  ? "—"
+                  : totalInteractions !== null
+                  ? totalInteractions.toLocaleString("fr-FR")
+                  : "—"}
               </div>
-              <div className="mt-1 flex items-center justify-between text-xs">
-                <span className="font-medium text-slate-500">J&apos;aime, com. &amp; partages</span>
+              <div className="mt-1 flex items-center justify-between gap-2 text-xs">
+                <span className="font-medium text-slate-500">
+                  {periodPublishedCount === 0
+                    ? "Aucune publication diffusée"
+                    : hasRealPostMetrics
+                    ? "J'aime, com. & partages réels"
+                    : "Non disponible via API"}
+                </span>
                 <span className="font-bold text-[#FF5722] capitalize">
                   {viewFilter === "month" ? formatMonth(selectedMonth) : selectedPeriod}
                 </span>
@@ -827,11 +903,21 @@ export default function AnalyticsPage() {
             </div>
             <div className="mt-4">
               <div className="text-2xl font-black tracking-tight text-slate-900">
-                {isLoading ? "—" : `${avgEngagementRate}%`}
+                {isLoading || (periodPublishedCount > 0 && isLiveLoading)
+                  ? "—"
+                  : avgEngagementRate !== null
+                  ? `${avgEngagementRate}%`
+                  : "—"}
               </div>
               <div className="mt-1 flex items-center justify-between text-xs">
-                <span className="font-medium text-slate-500">Ratio par publication</span>
-                <span className="font-bold text-slate-900">Benchmark</span>
+                <span className="font-medium text-slate-500">
+                  {periodPublishedCount === 0
+                    ? "Aucune publication diffusée"
+                    : avgEngagementRate !== null
+                    ? "Ratio interactions / audience"
+                    : "En attente de données API"}
+                </span>
+                <span className="font-bold text-slate-900">Réel</span>
               </div>
             </div>
           </div>
@@ -872,6 +958,7 @@ export default function AnalyticsPage() {
                   onClick={() => {
                     setViewFilter("month");
                     setSelectedDay(null);
+                    setCurrentPage(1);
                   }}
                   className={cn(
                     "rounded-lg px-3 py-1 text-xs font-semibold transition-all cursor-pointer",
@@ -887,6 +974,7 @@ export default function AnalyticsPage() {
                   onClick={() => {
                     setViewFilter("all");
                     setSelectedDay(null);
+                    setCurrentPage(1);
                   }}
                   className={cn(
                     "rounded-lg px-3 py-1 text-xs font-semibold transition-all cursor-pointer",
@@ -903,7 +991,10 @@ export default function AnalyticsPage() {
               <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50/70 p-1">
                 <button
                   type="button"
-                  onClick={() => setPostFilter("all")}
+                  onClick={() => {
+                    setPostFilter("all");
+                    setCurrentPage(1);
+                  }}
                   className={cn(
                     "rounded-lg px-2.5 py-1 text-xs font-semibold transition-all cursor-pointer",
                     postFilter === "all"
@@ -915,7 +1006,10 @@ export default function AnalyticsPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setPostFilter("published")}
+                  onClick={() => {
+                    setPostFilter("published");
+                    setCurrentPage(1);
+                  }}
                   className={cn(
                     "rounded-lg px-2.5 py-1 text-xs font-semibold transition-all cursor-pointer",
                     postFilter === "published"
@@ -927,7 +1021,10 @@ export default function AnalyticsPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setPostFilter("queue")}
+                  onClick={() => {
+                    setPostFilter("queue");
+                    setCurrentPage(1);
+                  }}
                   className={cn(
                     "rounded-lg px-2.5 py-1 text-xs font-semibold transition-all cursor-pointer",
                     postFilter === "queue"
@@ -953,11 +1050,13 @@ export default function AnalyticsPage() {
                   setSelectedMonth(m);
                   setSelectedDay(null);
                   setViewFilter("month");
+                  setCurrentPage(1);
                 }}
                 selectedDay={selectedDay}
                 onSelectDay={(d) => {
                   setSelectedDay(d);
                   if (d !== null) setViewFilter("month");
+                  setCurrentPage(1);
                 }}
               />
 
@@ -1039,6 +1138,23 @@ export default function AnalyticsPage() {
                       month: "short",
                       year: "numeric",
                     });
+                    const isPublished = post.status === "published";
+                    const statusLabel =
+                      post.status === "published"
+                        ? "Diffusé"
+                        : post.status === "queue"
+                        ? "En file"
+                        : post.status === "draft"
+                        ? "Brouillon"
+                        : "Échec";
+                    const livePost = isPublished ? livePostMetricsMap[post.id] : undefined;
+                    const postInteractions = livePost
+                      ? livePost.likes + livePost.comments + livePost.shares
+                      : 0;
+                    const postEngRate =
+                      livePost && activeAudience && activeAudience > 0
+                        ? Number(((postInteractions / activeAudience) * 100).toFixed(2))
+                        : null;
 
                     return (
                       <div
@@ -1072,7 +1188,7 @@ export default function AnalyticsPage() {
                             )}
                           </div>
                         ) : (
-                          <div className="relative h-28 w-full overflow-hidden bg-gradient-to-br from-[#0A0D14] to-slate-800 p-3.5 flex flex-col justify-between">
+                          <div className="relative h-28 w-full overflow-hidden bg-[#0A0D14] p-3.5 flex flex-col justify-between">
                             <div className="flex items-center justify-between">
                               <div className="flex items-center gap-1.5 rounded-lg bg-white/10 px-2 py-1 text-[10px] font-bold text-white">
                                 <HugeiconsIcon icon={PlatformIcon} className="size-3 text-[#FF5722]" />
@@ -1084,9 +1200,11 @@ export default function AnalyticsPage() {
                                 "rounded-md px-2 py-0.5 text-[10px] font-bold",
                                 post.status === "published"
                                   ? "bg-orange-500/20 text-[#FF5722]"
+                                  : post.status === "failed"
+                                  ? "bg-red-500/20 text-red-300"
                                   : "bg-white/15 text-white"
                               )}>
-                                {post.status === "published" ? "Diffusé" : "En file"}
+                                {statusLabel}
                               </span>
                             </div>
                             <span className="text-[10px] font-bold uppercase tracking-wider text-white/50">
@@ -1104,9 +1222,13 @@ export default function AnalyticsPage() {
                               </span>
                               <span className={cn(
                                 "text-[10px] font-bold",
-                                post.status === "published" ? "text-[#FF5722]" : "text-slate-500"
+                                post.status === "published"
+                                  ? "text-[#FF5722]"
+                                  : post.status === "failed"
+                                  ? "text-red-600"
+                                  : "text-slate-500"
                               )}>
-                                {post.status === "published" ? "Diffusé" : "Planifié"}
+                                {statusLabel}
                               </span>
                             </div>
                             <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-slate-800 font-medium">
@@ -1116,26 +1238,46 @@ export default function AnalyticsPage() {
 
                           {/* Footer interactions & actions */}
                           <div className="mt-4 flex flex-col gap-2.5 border-t border-slate-100 pt-3">
-                            <div className="flex items-center justify-between text-xs">
-                              <div className="flex items-center gap-2">
-                                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700">
-                                  <Heart className="size-3.5 text-[#FF5722]" />
-                                  24
-                                </span>
-                                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700">
-                                  <MessageCircle className="size-3.5 text-slate-500" />
-                                  6
-                                </span>
-                                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700">
-                                  <Share2 className="size-3.5 text-slate-500" />
-                                  4
-                                </span>
-                              </div>
+                            {isPublished ? (
+                              livePost ? (
+                                <div className="flex items-center justify-between text-xs">
+                                  <div className="flex items-center gap-2.5">
+                                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700">
+                                      <Heart className="size-3.5 text-[#FF5722]" />
+                                      {livePost.likes.toLocaleString("fr-FR")}
+                                    </span>
+                                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700">
+                                      <MessageCircle className="size-3.5 text-slate-500" />
+                                      {livePost.comments.toLocaleString("fr-FR")}
+                                    </span>
+                                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700">
+                                      <Share2 className="size-3.5 text-slate-500" />
+                                      {livePost.shares.toLocaleString("fr-FR")}
+                                    </span>
+                                  </div>
 
-                              <span className="rounded-md bg-orange-50 px-2 py-0.5 text-[10px] font-bold text-[#FF5722]">
-                                {avgEngagementRate}% eng.
-                              </span>
-                            </div>
+                                  {postEngRate !== null && (
+                                    <span className="rounded-md bg-orange-50 px-2 py-0.5 text-[10px] font-bold text-[#FF5722]">
+                                      {postEngRate}% eng.
+                                    </span>
+                                  )}
+                                </div>
+                              ) : (
+                                <div className="text-[11px] font-medium text-slate-400">
+                                  {isLiveLoading
+                                    ? "Synchronisation des interactions..."
+                                    : "Interactions non disponibles via API"}
+                                </div>
+                              )
+                            ) : (
+                              <div className="text-[11px] font-medium text-slate-400">
+                                {post.status === "queue"
+                                  ? "Planifié — pas encore publié"
+                                  : post.status === "draft"
+                                  ? "Brouillon — non publié"
+                                  : "Échec de publication"}
+                              </div>
+                            )}
 
                             <div className="flex items-center justify-between pt-1">
                               {post.published_url ? (
@@ -1150,7 +1292,7 @@ export default function AnalyticsPage() {
                                 </a>
                               ) : (
                                 <span className="text-[11px] font-semibold text-slate-500">
-                                  File d&apos;attente
+                                  {statusLabel}
                                 </span>
                               )}
 
@@ -1178,16 +1320,16 @@ export default function AnalyticsPage() {
               {totalPages > 1 && (
                 <div className="mt-8 flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-slate-100 pt-5">
                   <p className="text-xs font-medium text-slate-500">
-                    Affichage de <span className="font-bold text-slate-800">{(currentPage - 1) * POSTS_PER_PAGE + 1}</span> à{" "}
+                    Affichage de <span className="font-bold text-slate-800">{(safeCurrentPage - 1) * POSTS_PER_PAGE + 1}</span> à{" "}
                     <span className="font-bold text-slate-800">
-                      {Math.min(currentPage * POSTS_PER_PAGE, displayedPosts.length)}
+                      {Math.min(safeCurrentPage * POSTS_PER_PAGE, displayedPosts.length)}
                     </span>{" "}
                     sur <span className="font-bold text-slate-800">{displayedPosts.length}</span> publications
                   </p>
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      disabled={currentPage === 1}
+                      disabled={safeCurrentPage === 1}
                       onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                       className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
                     >
@@ -1201,7 +1343,7 @@ export default function AnalyticsPage() {
                         onClick={() => setCurrentPage(page)}
                         className={cn(
                           "size-8 rounded-xl text-xs font-bold transition-all cursor-pointer",
-                          currentPage === page
+                          safeCurrentPage === page
                             ? "bg-[#0A0D14] text-white shadow-2xs"
                             : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                         )}
@@ -1211,7 +1353,7 @@ export default function AnalyticsPage() {
                     ))}
                     <button
                       type="button"
-                      disabled={currentPage === totalPages}
+                      disabled={safeCurrentPage === totalPages}
                       onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                       className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
                     >

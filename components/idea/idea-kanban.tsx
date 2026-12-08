@@ -25,10 +25,10 @@ type Column = {
 }
 
 const columnColors: Record<string, string> = {
-    "À explorer": "bg-lemon/20 text-moss border-lemon/30",
-    "En cours": "bg-[#E8F0FE] text-[#1A4A8A] border-[#1A4A8A]/20",
-    "Validée": "bg-[#E8F5E9] text-moss border-moss/20",
-    "Archivée": "bg-mist text-mute border-hairline",
+    "À explorer": "bg-orange-100 text-orange-700 border-orange-200",
+    "En cours": "bg-amber-100 text-amber-700 border-amber-200",
+    "Validée": "bg-red-100 text-red-600 border-red-200",
+    "Archivée": "bg-slate-100 text-slate-700 border-slate-200",
 }
 
 const IdeaKanban = () => {
@@ -251,34 +251,34 @@ const IdeaKanban = () => {
 
     return (
         <>
-            <div className="flex min-h-[calc(100vh-120px)] flex-col overflow-hidden rounded-[26px] bg-[#f3f5f2]">
-                <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e2e7e0] bg-[#f8faf6]/80 px-4 py-3 backdrop-blur-sm sm:px-5">
-                    <div className="flex w-full max-w-xl items-center gap-3 rounded-full border border-[#dde3d9] bg-white/80 px-3 py-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]">
-                        <Search className="size-4 text-[#6b7369]" />
+            <div className="min-h-[calc(100vh-120px)] rounded-[30px] border border-[#f7e7d9]/80 bg-[radial-gradient(circle_at_top_left,_rgba(251,146,60,0.18),_transparent_24%),linear-gradient(135deg,_#fffaf7_0%,_#fff3ec_28%,_#fef5ef_100%)] p-3 shadow-[0_30px_80px_-40px_rgba(154,92,18,0.24)] sm:p-4 lg:p-5">
+                <header className="flex flex-col gap-3 border-b border-[#dfe6dc] pb-4 lg:flex-row lg:items-center lg:justify-between">
+                    <div className="flex flex-1 items-center gap-3 rounded-full border border-[#dfe8db] bg-white/80 px-3 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.8)] backdrop-blur-sm">
+                        <Search className="size-4 text-[#637166]" />
                         <input
                             value=""
                             readOnly
-                            placeholder="Rechercher une idée, un contenu..."
-                            className="w-full border-0 bg-transparent text-sm text-[#3b433d] placeholder:text-[#7b837d] focus:outline-none"
+                            placeholder="Rechercher une idée..."
+                            className="w-full border-0 bg-transparent text-sm text-[#2d352f] placeholder:text-[#78847d] focus:outline-none"
                         />
-                        <span className="rounded-md border border-[#e1e5df] bg-[#f4f7f3] px-1.5 py-0.5 text-[10px] font-semibold text-[#5d675d]">⌘K</span>
+                        <span className="rounded-md border border-[#e6eadf] bg-[#f5f7f2] px-1.5 py-0.5 text-[10px] font-semibold text-[#5d685f]">⌘K</span>
                     </div>
 
-                    <div className="flex items-center gap-2 sm:ml-auto">
-                        <span className="hidden rounded-full border border-[#dfe5dd] bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#405742] sm:inline-flex">
+                    <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+                        <span className="inline-flex rounded-full border border-[#dfe6dc] bg-white/80 px-2.5 py-1.5 text-[11px] font-bold text-[#405742]">
                             {totalIdeas} idées
                         </span>
-                        <button className="inline-flex items-center gap-2 rounded-full border border-[#dfe5dd] bg-white px-3 py-2 text-[12px] font-semibold text-[#1a1f1b] shadow-sm transition hover:bg-[#f5f7f3]">
+                        <button className="inline-flex items-center gap-2 rounded-full border border-[#dfe6dc] bg-white px-3 py-2 text-[12px] font-semibold text-[#1a1f1b] shadow-sm transition hover:bg-[#f5f8f3]">
                             <LayoutGrid className="size-3.5" />
                             Tableau
                         </button>
-                        <button className="inline-flex items-center gap-2 rounded-full border border-[#dfe5dd] bg-white px-3 py-2 text-[12px] font-semibold text-[#1a1f1b] shadow-sm transition hover:bg-[#f5f7f3]">
+                        <button className="inline-flex items-center gap-2 rounded-full border border-[#dfe6dc] bg-white px-3 py-2 text-[12px] font-semibold text-[#1a1f1b] shadow-sm transition hover:bg-[#f5f8f3]">
                             <ListFilter className="size-3.5" />
                             Liste
                         </button>
                         <GenerateIdeasPopover onGenerated={handleGeneratedIdea} />
                         <Button
-                            className="h-9 rounded-full bg-[#0d1714] px-4 text-[12px] font-bold text-white hover:bg-[#142b25]"
+                            className="h-9 rounded-full bg-[#101a17] px-4 text-[12px] font-bold text-white shadow-[0_10px_30px_-18px_rgba(16,26,23,0.9)] hover:bg-[#172c26]"
                             onClick={() => handleAddIdea(columns[0]?.id ?? "")}
                         >
                             <Plus className="mr-1.5 size-3.5" />
@@ -287,23 +287,30 @@ const IdeaKanban = () => {
                     </div>
                 </header>
 
-                <div className="flex flex-1 flex-col gap-5 p-4 sm:p-5">
-                    <div className="flex items-center gap-3 pb-1">
-                        <div className="flex size-10 items-center justify-center rounded-xl border border-[#dfe9d8] bg-[#eef6e4] text-[#1f4d2d]">
-                            <Lightbulb className="size-[18px]" />
+                <div className="mt-4 flex flex-col gap-4 lg:mt-5">
+                    <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                            <div className="flex size-11 items-center justify-center rounded-2xl border border-[#f4d7b8] bg-[#fff1e6] text-[#c75b12] shadow-sm">
+                                <Lightbulb className="size-[18px]" />
+                            </div>
+                            <div>
+                                <h1 className="text-2xl font-black tracking-[-0.05em] text-[#171c18]">Idées</h1>
+                                <p className="text-xs text-[#5a665d]">Capturez et organisez votre pipeline de contenu</p>
+                            </div>
                         </div>
-                        <div>
-                            <h1 className="text-[22px] font-extrabold tracking-[-0.04em] text-[#171c18]">Idées</h1>
-                            <p className="text-[13px] text-[#5a655d]">Capturez et organisez vos idées de contenu</p>
+
+                        <div className="hidden items-center gap-2 rounded-full border border-[#dfe6dc] bg-white/60 px-2.5 py-1.5 sm:flex">
+                            <span className="h-2 w-2 rounded-full bg-[#f59e0b]" />
+                            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#45534a]">Session créative</span>
                         </div>
                     </div>
 
-                    <div className="grid flex-1 gap-4 xl:grid-cols-[minmax(0,1fr)_310px]">
-                        <div className="h-full overflow-hidden rounded-[24px] border border-[#e0e6de] bg-[#eef2ec] p-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.7)]">
+                    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_315px]">
+                        <div className="overflow-hidden rounded-[26px] border border-[#dfe7dd] bg-white/45 p-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.7)] backdrop-blur-sm sm:p-3">
                             {isPending ? (
-                                <div className="grid h-full gap-3 md:grid-cols-4">
+                                <div className="grid h-full gap-3 md:grid-cols-2 xl:grid-cols-4">
                                     {[1, 2, 3, 4].map((i) => (
-                                        <div key={i} className="rounded-[18px] border border-[#e2e6e0] bg-white p-3 shadow-sm">
+                                        <div key={i} className="rounded-[20px] border border-[#e2e6e0] bg-white p-3 shadow-sm">
                                             <Skeleton className="mb-3 h-7 w-24 rounded-full" />
                                             <div className="space-y-2.5">
                                                 <Skeleton className="h-20 w-full rounded-xl" />
@@ -315,27 +322,27 @@ const IdeaKanban = () => {
                             ) : (
                                 <div className="h-full overflow-x-auto pb-2">
                                     <DragDropContext onDragEnd={handleDragEnd}>
-                                        <div className="flex h-full min-h-[420px] gap-3">
+                                        <div className="flex min-h-[420px] gap-3 md:grid md:grid-cols-2 md:gap-4 xl:grid-cols-4">
                                             {columns?.map((column) => {
                                                 const colorClass = columnColors[column.title] ?? "bg-mist text-mute border-hairline"
 
                                                 return (
                                                     <div
                                                         key={column.id}
-                                                        className="flex min-h-[420px] w-[270px] shrink-0 flex-col rounded-[20px] border border-[#dfe5dd] bg-[#f7faf6] p-3 shadow-[0_8px_18px_-16px_rgba(17,20,16,0.25)]"
+                                                        className="flex min-h-[420px] min-w-[260px] flex-col rounded-[22px] border border-[#f6dec2] bg-[linear-gradient(180deg,_rgba(255,255,255,0.92)_0%,_rgba(255,246,238,0.96)_100%)] p-3 shadow-[0_16px_28px_-24px_rgba(17,20,16,0.32)] md:min-w-0"
                                                     >
                                                         <div className="mb-3 flex items-center justify-between px-1 pt-1">
                                                             <div className="flex items-center gap-2">
-                                                                <span className={cn("inline-flex items-center rounded-full border px-2 py-1 text-[10px] font-bold uppercase tracking-[0.1em]", colorClass)}>
+                                                                <span className={cn("inline-flex items-center rounded-full border px-2 py-1 text-[10px] font-bold uppercase tracking-[0.12em]", colorClass)}>
                                                                     {column.title}
                                                                 </span>
-                                                                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#eef1eb] px-1.5 text-[10px] font-bold text-[#525a54]">
+                                                                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#edf1eb] px-1.5 text-[10px] font-bold text-[#525a54]">
                                                                     {column.ideas.length}
                                                                 </span>
                                                             </div>
                                                             <button
                                                                 onClick={() => handleAddIdea(column.id)}
-                                                                className="inline-flex size-7 items-center justify-center rounded-full border border-[#e1e7e0] bg-white text-[#1c201d] hover:bg-[#f3f7f2]"
+                                                                className="inline-flex size-7 items-center justify-center rounded-full border border-[#e1e7e0] bg-white text-[#1c201d] transition hover:bg-[#f3f7f2]"
                                                             >
                                                                 <Plus className="size-3.5" />
                                                             </button>
@@ -347,8 +354,8 @@ const IdeaKanban = () => {
                                                                     ref={provided.innerRef}
                                                                     {...provided.droppableProps}
                                                                     className={cn(
-                                                                        "flex min-h-0 flex-1 flex-col gap-2 overflow-hidden rounded-[16px] p-1 transition-all duration-200",
-                                                                        snapshot.isDraggingOver && "bg-[#edf6d9]/60 ring-1 ring-[#d5ef7d]"
+                                                                        "flex min-h-0 flex-1 flex-col gap-2 overflow-hidden rounded-[18px] p-1 transition-all duration-200",
+                                                                        snapshot.isDraggingOver && "bg-[#fff0e6]/90 ring-1 ring-[#f7b267]"
                                                                     )}
                                                                 >
                                                                     {column?.ideas.map((idea, index) => (
@@ -359,13 +366,13 @@ const IdeaKanban = () => {
                                                                                     {...provided.draggableProps}
                                                                                     {...provided.dragHandleProps}
                                                                                     className={cn(
-                                                                                        "group rounded-[16px] border border-[#dfe5dd] bg-white p-3 text-left shadow-[0_10px_14px_-18px_rgba(17,20,16,0.35)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#d7efc5] hover:shadow-[0_18px_24px_-20px_rgba(17,20,16,0.3)]",
-                                                                                        snapshot.isDragging && "scale-[0.98] border-[#d4ef8b]"
+                                                                                        "group cursor-pointer rounded-[18px] border border-[#e2e8e1] bg-white p-3 text-left shadow-[0_18px_28px_-26px_rgba(17,20,16,0.32)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#d0e9a3] hover:shadow-[0_20px_38px_-26px_rgba(17,20,16,0.28)]",
+                                                                                        snapshot.isDragging && "scale-[0.98] border-[#f5b267] shadow-[0_18px_34px_-26px_rgba(239,120,40,0.28)]"
                                                                                     )}
                                                                                     onClick={() => handleEditIdea(idea, column.id)}
                                                                                 >
                                                                                     <div className="mb-2 flex items-start justify-between gap-2">
-                                                                                        <h3 className="text-[13px] font-bold leading-snug text-[#171c18]">{idea.title}</h3>
+                                                                                        <h3 className="line-clamp-2 text-[13px] font-bold leading-snug text-[#171c18]">{idea.title}</h3>
                                                                                         <DropdownMenu>
                                                                                             <DropdownMenuTrigger asChild>
                                                                                                 <button
@@ -383,12 +390,14 @@ const IdeaKanban = () => {
                                                                                     </div>
 
                                                                                     {idea.description && (
-                                                                                        <p className="text-[12px] leading-relaxed text-[#59635d]">{idea.description}</p>
+                                                                                        <p className="line-clamp-4 text-[12px] leading-relaxed text-[#5d665f]">{idea.description}</p>
                                                                                     )}
 
-                                                                                    <div className="mt-3 flex items-center gap-2 text-[10px] font-medium text-[#67736b]">
-                                                                                        <span className="inline-flex items-center rounded-full border border-[#e3e7e1] bg-[#f5f7f3] px-2 py-1">{idea.title.includes('React') ? 'React' : idea.title.includes('JavaScript') ? 'JavaScript' : 'Idée'}</span>
-                                                                                        <span className="inline-flex items-center rounded-full border border-[#e3e7e1] bg-[#f5f7f3] px-2 py-1">3 min</span>
+                                                                                    <div className="mt-3 flex flex-wrap items-center gap-2 text-[10px] font-medium text-[#67736b]">
+                                                                                        <span className="inline-flex items-center rounded-full border border-[#e5e9e3] bg-[#f6f8f4] px-2 py-1">
+                                                                                            {idea.title.includes("React") ? "React" : idea.title.includes("JavaScript") ? "JavaScript" : "Idée"}
+                                                                                        </span>
+                                                                                        <span className="inline-flex items-center rounded-full border border-[#e5e9e3] bg-[#f6f8f4] px-2 py-1">3 min</span>
                                                                                     </div>
                                                                                 </div>
                                                                             )}
@@ -407,40 +416,40 @@ const IdeaKanban = () => {
                             )}
                         </div>
 
-                        <aside className="rounded-[22px] border border-slate-200 bg-white p-3 shadow-sm">
-                            <div className="rounded-[18px] border border-slate-100 bg-slate-50/80 p-4">
+                        <aside className="rounded-[24px] border border-[#e1e7df] bg-[linear-gradient(180deg,_rgba(255,255,255,0.9)_0%,_rgba(240,246,232,0.95)_100%)] p-3 shadow-[0_22px_32px_-28px_rgba(17,20,16,0.3)]">
+                            <div className="rounded-[20px] border border-[#f3dfcf] bg-[radial-gradient(circle_at_top,_rgba(251,146,60,0.18),_transparent_42%),_#fffaf7] p-4">
                                 <div className="mb-3 flex items-center justify-between">
                                     <div className="flex items-center gap-2">
-                                        <div className="flex size-8 items-center justify-center rounded-lg bg-[#FF5722] text-white">
+                                        <div className="flex size-9 items-center justify-center rounded-xl bg-[#f97316] text-white shadow-sm">
                                             <Layers className="size-4" />
                                         </div>
-                                        <span className="text-[13px] font-bold uppercase tracking-wider text-slate-900">Content Studio</span>
+                                        <span className="text-[12px] font-black uppercase tracking-[0.12em] text-[#1a221d]">Content Studio</span>
                                     </div>
-                                    <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-bold text-slate-700">Guide</span>
+                                    <span className="rounded-full border border-[#dfe6dc] bg-white px-2 py-0.5 text-[10px] font-bold text-[#536157]">Guide</span>
                                 </div>
 
-                                <h2 className="text-[17px] font-black tracking-tight text-slate-900">Transformez vos idées en contenu prêt à diffuser</h2>
-                                <p className="mt-2 text-[12px] leading-relaxed text-slate-500">Chaque idée peut être déclinée en carrousel, post court ou thread adapté à vos canaux.</p>
+                                <h2 className="text-[18px] font-black tracking-[-0.04em] text-[#121915]">Transformez vos idées en contenus prêts à publier</h2>
+                                <p className="mt-2 text-[12px] leading-relaxed text-[#55615a]">Chaque concept peut devenir un carrousel, un post court ou un thread adapté à chaque canal.</p>
 
-                                <div className="mt-4 rounded-[16px] border border-[#d7e7d0] bg-white p-3">
-                                    <div className="flex items-center justify-between text-[12px] font-semibold text-[#2c3a2d]">
-                                        <span>Objectif</span>
-                                        <span className="text-[#1f6a3d]">9/10</span>
+                                <div className="mt-4 rounded-[18px] border border-[#d6e7c7] bg-white/70 p-3">
+                                    <div className="flex items-center justify-between text-[12px] font-semibold text-[#2b362f]">
+                                        <span>Objectif d’unité</span>
+                                        <span className="text-[#1d6d45]">9/10</span>
                                     </div>
-                                    <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#edf1eb]">
-                                        <div className="h-full w-[75%] rounded-full bg-[#b7e87f]" />
+                                    <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#f8e3d2]">
+                                        <div className="h-full w-[75%] rounded-full bg-[#f59e0b]" />
                                     </div>
                                 </div>
 
                                 <div className="mt-5 space-y-2">
                                     {[
-                                        "Vos objectifs",
-                                        "Éduquer la communauté",
+                                        "Créer des hooks percutants",
+                                        "Éduquer votre audience",
                                         "Renforcer votre personal brand",
-                                        "Créer des opportunités"
+                                        "Produire plus vite"
                                     ].map((item) => (
-                                        <div key={item} className="flex items-center gap-2 rounded-full border border-[#dbe3d9] bg-white/80 px-2.5 py-2 text-[12px] text-[#27322d]">
-                                            <span className="inline-flex size-4 items-center justify-center rounded-full bg-[#d9f7b2] text-[10px] text-[#234b2b]">✓</span>
+                                        <div key={item} className="flex items-center gap-2 rounded-full border border-[#dfe6dc] bg-white/75 px-2.5 py-2 text-[12px] text-[#27322d]">
+                                            <span className="inline-flex size-4 items-center justify-center rounded-full bg-[#ffedd5] text-[10px] text-[#c2410c]">✓</span>
                                             {item}
                                         </div>
                                     ))}

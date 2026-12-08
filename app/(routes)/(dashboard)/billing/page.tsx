@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -26,7 +26,7 @@ const PLAN_ICONS: Record<PlanId, any> = {
   enterprise: Building2,
 };
 
-export default function BillingPage() {
+function BillingPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const paymentStatus = searchParams.get("payment");
@@ -303,5 +303,13 @@ export default function BillingPage() {
         </a>
       </p>
     </div>
+  );
+}
+
+export default function BillingPage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-center text-xs text-mute">Chargement...</div>}>
+      <BillingPageContent />
+    </Suspense>
   );
 }

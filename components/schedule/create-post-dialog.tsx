@@ -1,27 +1,24 @@
 "use client"
-import React, { useEffect, useMemo, useState } from "react";
-import { format, parse, set } from "date-fns"
+import React, { useMemo, useState } from "react";
+import { set } from "date-fns";
 import { getChannelIcon } from "@/constants/channels";
 import { ConnectedAccountType } from "@/types/channel.type";
 import { ImageObject } from "@/types/post.type";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
 import { cn } from "@/lib/utils";
-import { AlertTriangle, Lightbulb, ScanEye, PenTool } from "lucide-react";
+import { Layers, Lightbulb, PenTool, ScanEye, SlidersHorizontal, XIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { toast } from "sonner";
-import { toggleVariants } from "../ui/toggle";
 import ChannelAvatar from "../channel-avatar";
 import ContentTextarea from "../content-textarea";
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "../ui/accordion";
 import { HugeiconsIcon } from "@hugeicons/react";
 import IdeasList from "./ideas-list";
 import PreviewPanel from "./preview";
-import { ButtonGroup } from "../ui/button-group";
 import { POST_STATUS, PostStatus } from "@/constants/post";
-import { ScheduleDatePicker } from "./schedule-date-picker";
+import { parseScheduleTime, ScheduleDatePicker } from "./schedule-date-picker";
 import Link from "next/link";
 import { Spinner } from "../ui/spinner";
 import { AIAssistant } from "./ai-assitant";
@@ -41,617 +38,722 @@ type ChannelContent = {
 
 type ActionTabType = "ideas" | "ai" | "preview"
 
+type IdeaSelectInput = {
+    title?: string
+    description?: string
+    images?: ImageObject[]
+}
+
+type CreatePostPayload = {
+    posts: {
+        userChannelId: string
+        content: string
+        images: ImageObject[]
+    }[]
+    scheduledAt: string
+    status?: PostStatus
+}
+
+const EMPTY_CONTENT: ChannelContent = { title: "", text: "", images: [] };
+
 const rightTabs = [
     { id: "ideas" as ActionTabType, label: "Idées", icon: Lightbulb },
     { id: "ai" as ActionTabType, label: "Assistant", icon: PenTool },
     { id: "preview" as ActionTabType, label: "Aperçu", icon: ScanEye },
 ]
 
-
 const CreatePostDialog = ({ open, onOpenChange, selectedDate }: PropsType) => {
-
     const queryClient = useQueryClient();
-    const [globalContent, setGlobalContent] = useState<ChannelContent>({ title: "", text: "", images: [] })
-    const [channelContent, setChannelContent] = useState<Record<string, ChannelContent>>({})
-    const [selectedChannels, setSelectedChannels] = useState<string[]>([])
-    const [selectedRightTab, setSelectedRightTab] = useState<ActionTabType | null>(null)
-    const [activePreview, setActivePreview] = useState<string>("")
-    const [activeAccordion, setActiveAccordion] = useState<string>("")
-    const [date, setDate] = useState<Date | undefined>(new Date())
-    const [timeSlot, setTimeSlot] = useState<string>("")
+    const [globalContent, setGlobalContent] = useState<ChannelContent>(EMPTY_CONTENT);
+    const [channelContent, setChannelContent] = useState<Record<string, ChannelContent>>({});
+    const [selectedChannels, setSelectedChannels] = useState<string[]>([]);
+    const [customizePerChannel, setCustomizePerChannel] = useState(false);
+    const [activeChannelTab, setActiveChannelTab] = useState<string>("");
+    const [selectedRightTab, setSelectedRightTab] = useState<ActionTabType | null>(null);
+    const [activePreview, setActivePreview] = useState<string>("");
+    const [dateOverride, setDateOverride] = useState<Date | undefined>(undefined);
+    const [defaultDate] = useState<Date>(() => new Date());
+    const [timeSlot, setTimeSlot] = useState<string>("");
+
+    const date = dateOverride ?? selectedDate ?? defaultDate;
 
     const { data, isPending } = useQuery({
         queryKey: ["channels"],
         queryFn: async () => {
             const res = await fetch("/api/channel");
-            const data = await res.json();
-            return data
+            return res.json();
         },
     });
 
-    const channelsData = data?.accounts ?? []
-    const hasConnectedChannel = channelsData.length > 0
+    const channelsData = useMemo(
+        () => (data?.accounts ?? []) as ConnectedAccountType[],
+        [data?.accounts]
+    );
+    const hasConnectedChannel = channelsData.length > 0;
 
     const channels = useMemo(() => {
-        if (isPending) {
-            return []
-        }
-        return (channelsData || []).map((channel: any) => ({
+        if (isPending) return [];
+        return channelsData.map((channel) => ({
             ...channel,
-            icon: getChannelIcon(channel.type)
-        })) as ConnectedAccountType[]
-    }, [isPending, channelsData])
+            icon: getChannelIcon(channel.type),
+        })) as ConnectedAccountType[];
+    }, [isPending, channelsData]);
 
-     useEffect(() => {
-       if(selectedDate){
-        setDate(selectedDate)
-       }
-    }, [selectedDate])
+    const connectedChannels = channels;
+    const selectedChannelsList = useMemo(
+        () => channels.filter((channel) => selectedChannels.includes(channel.id)),
+        [channels, selectedChannels]
+    );
 
-   
-    useEffect(() => {
-        if (channels.length > 0 && Object.keys(channelContent).length === 0) {
-            const initialContent: Record<string, ChannelContent> = {}
-            channels.forEach(channel => {
-                initialContent[channel.id] = { title: "", text: "", images: [] }
-            })
-            setChannelContent(initialContent)
+    const isCustomizing = customizePerChannel && selectedChannelsList.length >= 2;
+    const effectiveActiveChannelId = selectedChannels.includes(activeChannelTab)
+        ? activeChannelTab
+        : (selectedChannelsList[0]?.id ?? "");
+
+    const activeChannel = useMemo(
+        () => selectedChannelsList.find((c) => c.id === effectiveActiveChannelId) ?? null,
+        [selectedChannelsList, effectiveActiveChannelId]
+    );
+
+    const activeContent: ChannelContent = useMemo(() => {
+        if (isCustomizing && effectiveActiveChannelId) {
+            return channelContent[effectiveActiveChannelId] ?? EMPTY_CONTENT;
         }
-    }, [channels])
+        return globalContent;
+    }, [isCustomizing, effectiveActiveChannelId, channelContent, globalContent]);
 
-    const connectedChannels = channels
-    const selectedChannelsList = channels.filter((channel) => selectedChannels.includes(channel.id))
-    const previewChannel = channels.find((c) => c.id === activePreview) ?? null;
-    const previewContent = channelContent?.[activePreview] ?? { title: "", text: "", images: [] }
+    const effectivePreviewId = selectedChannels.includes(activePreview)
+        ? activePreview
+        : (effectiveActiveChannelId || selectedChannelsList[0]?.id || "");
+
+    const previewChannel = channels.find((c) => c.id === effectivePreviewId) ?? null;
+    const previewContent = isCustomizing && effectivePreviewId
+        ? (channelContent[effectivePreviewId] ?? EMPTY_CONTENT)
+        : globalContent;
+
+    const strictestChannel = useMemo(() => {
+        if (selectedChannelsList.length === 0) return null;
+        return selectedChannelsList.reduce<ConnectedAccountType | null>((minCh, ch) => {
+            const chLimit = Number(ch.character_limit);
+            if (!chLimit || Number.isNaN(chLimit)) return minCh;
+            if (!minCh) return ch;
+            return chLimit < Number(minCh.character_limit) ? ch : minCh;
+        }, null);
+    }, [selectedChannelsList]);
 
     const createPostMutation = useMutation({
-        mutationFn: async ({ posts, scheduledAt, status }:
-            { posts: any[], scheduledAt: string, status?: PostStatus }) => {
+        mutationFn: async ({ posts, scheduledAt, status }: CreatePostPayload) => {
             const response = await fetch("/api/post", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    posts,
-                    scheduledAt,
-                    status
-                })
+                body: JSON.stringify({ posts, scheduledAt, status }),
             });
             if (!response.ok) {
-                throw new Error("Failed to create posts");
+                const err = await response.json().catch(() => null);
+                throw new Error(err?.error || "Échec de l'enregistrement de la publication");
             }
             return response.json();
         },
         onSuccess: (data, variables) => {
-            toast.success(`${data.posts.length} publication(s) ${variables.status === POST_STATUS.DRAFT ? 'enregistrée(s) en brouillon' : 'planifiée(s)'} avec succès`);
+            toast.success(
+                `${data.posts.length} publication(s) ${variables.status === POST_STATUS.DRAFT ? "enregistrée(s) en brouillon" : "planifiée(s)"} avec succès`
+            );
             queryClient.invalidateQueries({
                 predicate: (query) => query.queryKey[0] === "posts",
             });
-            handleOpenChange(false)
+            handleOpenChange(false);
         },
-        onError: (error: any) => {
-            console.log("failed to create post", error)
-            toast.error("Échec de l'enregistrement de la publication")
-        }
-    })
+        onError: (error: Error) => {
+            console.error("failed to create post", error);
+            toast.error(error?.message || "Échec de l'enregistrement de la publication");
+        },
+    });
 
     const handleSelectRightTab = (tab: ActionTabType) => {
         setSelectedRightTab((prev) => (prev === tab ? null : tab));
-    }
+    };
 
     const handleSelectAll = () => {
-        setSelectedChannels((prev) => {
-            if (prev.length === connectedChannels.length) {
-                setActivePreview("")
-                return []
-            }
-
-            setChannelContent((prev) => {
-                const update = { ...prev }
-                const hasGlobalContent = Boolean(globalContent.title || globalContent.text || globalContent.images.length)
-                connectedChannels.forEach((channel) => {
-                    const existing = update[channel.id]
-                    const channelIsEmpty = !existing || (!existing.title && !existing.text && !existing.images.length)
-
-                    if (channelIsEmpty && hasGlobalContent) {
-                        const limit = Number(channel.character_limit);
-
-                        update[channel.id] = {
-                            title: globalContent.title,
-                            text: globalContent.text.slice(0, limit),
-                            images: [...globalContent.images]
-                        }
-                    } else if (!existing) {
-                        update[channel.id] = { title: "", text: "", images: [] }
-                    }
-                })
-                return update;
-            })
-            return connectedChannels.map(channel => channel.id)
-        })
-    }
-
-    const handleGlobalContentChange = (text: string, images?: ImageObject[], title?: string) => {
-        setGlobalContent((prev) => ({
-            ...prev,
-            title: title ?? prev.title,
-            text,
-            images: images || prev.images
-        }))
-    }
-
-    const handleAccordionChange = (value: string) => {
-        setActiveAccordion(value)
-        setActivePreview(value)
-    }
-
-    const handleTextChange = (
-        channelId: string,
-        text: string,
-        character_limit: number
-    ) => {
-        const limit = Number(character_limit);
-        if (getPlainTextLength(text) <= limit) {
-            setChannelContent((prev) => ({
-                ...prev,
-                [channelId]: {
-                    ...(prev[channelId] ?? { title: "", text: "", images: [] }),
-                    text
-                }
-            }))
-        }
-    }
-
-    const handleTitleChange = (channelId: string, title: string) => {
-        setChannelContent((prev) => ({
-            ...prev,
-            [channelId]: {
-                ...(prev[channelId] ?? { title: "", text: "", images: [] }),
-                title,
-            }
-        }))
-    }
-
-    const toggleChannel = (channelId: string, character_limit: number) => {
-        setSelectedChannels((prev) => {
-            if (prev.includes(channelId) && activePreview === channelId) setActivePreview("")
-            const isSelected = prev.includes(channelId);
-
-            const newChannels = isSelected ? prev.filter((id) => id != channelId) : [...prev, channelId];
-
-            if (!isSelected) {
-                const existing = channelContent[channelId]
-                const channelIsEmpty = !existing || (!existing.title && !existing.text && !existing.images?.length)
-                const hasGlobalContent = Boolean(globalContent.title || globalContent.text || globalContent.images.length)
-
-                if (channelIsEmpty && hasGlobalContent) {
-                    const limit = Number(character_limit);
-                    setChannelContent((prev) => ({
-                        ...prev,
-                        [channelId]: {
-                            ...prev[channelId],
-                            title: globalContent.title,
-                            text: globalContent.text.slice(0, limit),
-                            images: [...globalContent.images]
-                        }
-                    }))
-                }
-            } else {
-                setChannelContent((prev) => ({
-                    ...prev,
-                    [channelId]: { title: "", text: "", images: [] }
-                }))
-            }
-            return newChannels;
-        })
-
-        if (!selectedChannels.includes(channelId)) {
-            setActiveAccordion(channelId)
-            setActivePreview(channelId)
-        }
-    }
-
-    const handleIdeaSelect = (idea: any) => {
-        if (!hasConnectedChannel) {
-            toast.error("Connectez au moins un canal pour ajouter une idée")
-            return
-        }
-        if (selectedChannels.length === 0) {
-            setGlobalContent({
-                title: idea.title || "",
-                text: idea.description || "",
-                images: idea.images || []
-            })
-            return
-        }
-        setChannelContent((prev) => {
-            return ({
-                ...prev,
-                [activeAccordion]: {
-                    title: idea.title || "",
-                    text: idea.description || "",
-                    images: idea.images || []
-                }
-            })
-        })
-    }
-
-    const handleCreatePost = (status?: PostStatus) => {
-        if (selectedChannels.length === 0) {
-            toast.error("Sélectionnez au moins un canal")
+        if (selectedChannels.length === connectedChannels.length) {
+            setSelectedChannels([]);
+            setCustomizePerChannel(false);
+            setActiveChannelTab("");
+            setActivePreview("");
             return;
         }
-        const postToCreate = selectedChannelsList.map((channel) => {
-            const content = channelContent[channel.id] ?? { title: "", text: "", images: [] }
-            const finalContent = [content.title, content.text].filter((value) => stripRichTextFormatting(value).trim()).join("\n\n")
-            return {
-                userChannelId: channel.id,
-                content: finalContent,
-                images: content.images
+
+        const allIds = connectedChannels.map((c) => c.id);
+        setSelectedChannels(allIds);
+        if (allIds.length > 0) {
+            setActiveChannelTab((prev) => (prev && allIds.includes(prev) ? prev : allIds[0]));
+            setActivePreview((prev) => (prev && allIds.includes(prev) ? prev : allIds[0]));
+        }
+    };
+
+    const toggleChannel = (channelId: string) => {
+        const isSelected = selectedChannels.includes(channelId);
+        const nextSelected = isSelected
+            ? selectedChannels.filter((id) => id !== channelId)
+            : [...selectedChannels, channelId];
+
+        if (isSelected) {
+            // If leaving customized multi-channel mode down to 1 channel, preserve its content in globalContent
+            if (customizePerChannel && nextSelected.length === 1) {
+                const remainingId = nextSelected[0];
+                const remainingContent = channelContent[remainingId];
+                if (remainingContent && (remainingContent.title || remainingContent.text || remainingContent.images.length > 0)) {
+                    setGlobalContent(remainingContent);
+                }
+                setCustomizePerChannel(false);
+            } else if (nextSelected.length < 2) {
+                setCustomizePerChannel(false);
             }
-        })
-        if (postToCreate.some((post) => !stripRichTextFormatting(post.content).trim())) {
-            toast.error("Chaque canal sélectionné doit avoir du contenu")
-            return
+
+            if (activeChannelTab === channelId) {
+                setActiveChannelTab(nextSelected[0] ?? "");
+            }
+            if (activePreview === channelId) {
+                setActivePreview(nextSelected[0] ?? "");
+            }
+        } else {
+            if (customizePerChannel) {
+                setChannelContent((prev) => {
+                    const existing = prev[channelId];
+                    const isEmpty = !existing || (!existing.title && !existing.text && !existing.images.length);
+                    if (!isEmpty) return prev;
+                    return {
+                        ...prev,
+                        [channelId]: {
+                            title: globalContent.title,
+                            text: globalContent.text,
+                            images: [...globalContent.images],
+                        },
+                    };
+                });
+                setActiveChannelTab(channelId);
+            } else if (!activeChannelTab) {
+                setActiveChannelTab(channelId);
+            }
+            setActivePreview(channelId);
         }
 
-        const parsedTime = parse(timeSlot, "h:mm a", new Date());
-        const scheduleAt = set(date || new Date(), {
-            hours: parsedTime.getHours(),
-            minutes: parsedTime.getMinutes(),
-            seconds: 0,
-            milliseconds: 0
-        })
+        setSelectedChannels(nextSelected);
+    };
+
+    const handleToggleCustomize = () => {
+        if (isCustomizing) {
+            // Returning to unified mode: keep globalContent (or copy from active tab if global is empty)
+            const hasGlobal = Boolean(globalContent.title || globalContent.text || globalContent.images.length);
+            if (!hasGlobal && effectiveActiveChannelId && channelContent[effectiveActiveChannelId]) {
+                setGlobalContent(channelContent[effectiveActiveChannelId]);
+            }
+            setCustomizePerChannel(false);
+            return;
+        }
+
+        // Entering per-channel mode: seed each selected channel from globalContent if empty
+        setChannelContent((prev) => {
+            const next = { ...prev };
+            selectedChannelsList.forEach((channel) => {
+                const existing = next[channel.id];
+                const isEmpty = !existing || (!existing.title && !existing.text && !existing.images.length);
+                if (isEmpty) {
+                    next[channel.id] = {
+                        title: globalContent.title,
+                        text: globalContent.text,
+                        images: [...globalContent.images],
+                    };
+                }
+            });
+            return next;
+        });
+
+        const firstId = selectedChannelsList[0]?.id ?? "";
+        setActiveChannelTab(firstId);
+        setActivePreview(firstId);
+        setCustomizePerChannel(true);
+    };
+
+    const updateActiveContent = (updater: (prev: ChannelContent) => ChannelContent) => {
+        if (isCustomizing && effectiveActiveChannelId) {
+            setChannelContent((prev) => ({
+                ...prev,
+                [effectiveActiveChannelId]: updater(prev[effectiveActiveChannelId] ?? EMPTY_CONTENT),
+            }));
+        } else {
+            setGlobalContent((prev) => updater(prev));
+        }
+    };
+
+    const handleTextChange = (text: string) => {
+        if (isCustomizing && activeChannel) {
+            const limit = Number(activeChannel.character_limit);
+            if (limit > 0 && getPlainTextLength(text) > limit) {
+                return;
+            }
+        }
+        updateActiveContent((prev) => ({ ...prev, text }));
+    };
+
+    const handleTitleChange = (title: string) => {
+        updateActiveContent((prev) => ({ ...prev, title }));
+    };
+
+    const handleImagesChange = (images: ImageObject[]) => {
+        updateActiveContent((prev) => ({ ...prev, images }));
+    };
+
+    const handleIdeaSelect = (idea: IdeaSelectInput) => {
+        if (!hasConnectedChannel) {
+            toast.error("Connectez au moins un canal pour ajouter une idée");
+            return;
+        }
+        updateActiveContent(() => ({
+            title: idea.title || "",
+            text: idea.description || "",
+            images: idea.images || [],
+        }));
+    };
+
+    const handleCreatePost = (status?: PostStatus) => {
+        if (selectedChannelsList.length === 0) {
+            toast.error("Sélectionnez au moins un canal");
+            return;
+        }
+
+        const postPayloads = selectedChannelsList.map((channel) => {
+            const content = isCustomizing
+                ? (channelContent[channel.id] ?? EMPTY_CONTENT)
+                : globalContent;
+            const finalContent = [content.title, content.text]
+                .filter((value) => stripRichTextFormatting(value).trim())
+                .join("\n\n");
+
+            return {
+                channel,
+                userChannelId: channel.id,
+                content: finalContent,
+                plainLength: getPlainTextLength(content.text),
+                images: content.images,
+            };
+        });
+
+        if (postPayloads.some((post) => !stripRichTextFormatting(post.content).trim())) {
+            toast.error("Chaque canal sélectionné doit avoir du contenu");
+            return;
+        }
+
+        const overLimitPost = postPayloads.find((post) => {
+            const limit = Number(post.channel.character_limit);
+            return limit > 0 && post.plainLength > limit;
+        });
+
+        if (overLimitPost) {
+            toast.error(
+                `Le texte dépasse la limite de ${overLimitPost.channel.character_limit} caractères pour ${overLimitPost.channel.name}. Raccourcissez-le ou personnalisez par réseau.`
+            );
+            return;
+        }
+
+        let scheduleAt = date ? new Date(date) : new Date();
+        if (timeSlot) {
+            const parsedTime = parseScheduleTime(timeSlot);
+            if (parsedTime) {
+                scheduleAt = set(scheduleAt, {
+                    hours: parsedTime.hours,
+                    minutes: parsedTime.minutes,
+                    seconds: 0,
+                    milliseconds: 0,
+                });
+            }
+        }
 
         createPostMutation.mutate({
-            posts: postToCreate,
+            posts: postPayloads.map(({ userChannelId, content, images }) => ({
+                userChannelId,
+                content,
+                images,
+            })),
             scheduledAt: scheduleAt.toISOString(),
-            status
-        })
-    }
+            status,
+        });
+    };
 
+    const handleOpenChange = (nextOpen: boolean) => {
+        onOpenChange(nextOpen);
+        if (!nextOpen) {
+            setGlobalContent(EMPTY_CONTENT);
+            setChannelContent({});
+            setCustomizePerChannel(false);
+            setActiveChannelTab("");
+            setActivePreview("");
+            setSelectedRightTab(null);
+            setDateOverride(undefined);
+            setTimeSlot("");
+            setSelectedChannels([]);
+        }
+    };
 
-    const handleOpenChange = (open: boolean) => {
-        onOpenChange(open);
-        setGlobalContent({ title: "", text: "", images: [] });
-        setChannelContent({});
-        setActiveAccordion("")
-        setActivePreview("")
-        setSelectedRightTab(null)
-        setDate(new Date())
-        setTimeSlot("")
-        setSelectedChannels([])
-    }
+    const limitChannel = isCustomizing ? activeChannel : strictestChannel;
+    const activeLimit = limitChannel ? Number(limitChannel.character_limit) : 0;
+    const currentTextLength = getPlainTextLength(activeContent.text || "");
+    const isOverLimit = activeLimit > 0 && currentTextLength > activeLimit;
+    const isNearLimit = activeLimit > 0 && currentTextLength >= activeLimit * 0.9;
 
     return (
         <Dialog open={open} onOpenChange={handleOpenChange}>
-            <DialogContent className={cn(
-                "sm:w-full sm:min-w-[700px] gap-0 px-0 pt-0 pb-0",
-                selectedRightTab && "sm:max-w-[950px]"
-            )}>
-                <div>
-                    <DialogHeader className="px-8 py-3 border-b">
-                        <div className="flex items-center justify-between">
-                            <DialogTitle className="font-semibold">Créer une publication</DialogTitle>
-                            <div className="flex items-center gap-px">
+            <DialogContent
+                showCloseButton={false}
+                className={cn(
+                    "flex! flex-col gap-0 overflow-hidden border-0 bg-background p-0 shadow-none sm:rounded-[30px] sm:border sm:shadow-[0_30px_80px_-32px_rgba(15,23,42,0.45)]",
+                    "h-[100dvh] max-h-[100dvh] w-full max-w-full sm:h-[min(700px,92dvh)] sm:max-h-[92dvh]",
+                    selectedRightTab
+                        ? "sm:w-[calc(100vw-2rem)] sm:max-w-[920px] lg:max-w-[1080px]"
+                        : "sm:w-[calc(100vw-2rem)] sm:max-w-[760px]"
+                )}
+            >
+                {/* ── Header (toujours visible) ── */}
+                <DialogHeader className="shrink-0 border-b border-border/70 bg-background/80 px-4 py-3 backdrop-blur-sm sm:px-6">
+                    <div className="flex flex-wrap items-center justify-between gap-2.5">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                            <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary sm:size-9">
+                                <PenTool className="size-4" />
+                            </div>
+                            <DialogTitle className="truncate text-base font-semibold text-foreground">
+                                Créer une publication
+                            </DialogTitle>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-1 rounded-full border border-border bg-muted/30 p-1">
                                 {rightTabs.map((tab) => (
                                     <Button
                                         key={tab.id}
-                                        variant={selectedRightTab === tab.id ? "default" : "ghost"}
-                                        className={cn(!selectedRightTab && "size-8")}
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        aria-label={tab.label}
+                                        className={cn(
+                                            "h-7 rounded-full px-2.5 sm:h-8 sm:px-3",
+                                            selectedRightTab === tab.id
+                                                ? "bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 hover:text-primary-foreground"
+                                                : "text-muted-foreground hover:bg-background hover:text-foreground"
+                                        )}
                                         onClick={() => handleSelectRightTab(tab.id)}
                                     >
                                         <tab.icon className="size-4" />
-                                        <span className={cn(!selectedRightTab && "hidden")}> {tab.label}</span>
+                                        <span className="hidden sm:inline">{tab.label}</span>
                                     </Button>
                                 ))}
                             </div>
+
+                            <DialogClose asChild>
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label="Fermer"
+                                    className="text-muted-foreground hover:bg-muted"
+                                >
+                                    <XIcon className="size-4" />
+                                </Button>
+                            </DialogClose>
                         </div>
-                    </DialogHeader>
+                    </div>
+                </DialogHeader>
 
-
-                    <div className="w-full flex flex-1 min-w-0 overflow-hidden h-[580px]">
-
-                        {/* Left — channel list */}
-                        <div className="flex flex-1 flex-col min-w-0 w-[300px] pb-5">
-                            <div className="channel--selector py-5  px-8">
-                                {channels?.length > 0 && !isPending && (
+                {/* ── Corps central (scrollable, ne masque jamais le footer) ── */}
+                <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row">
+                    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+                        {/* Sélecteur de réseaux */}
+                        <div className="channel--selector shrink-0 border-b border-border/70 bg-muted/[0.28] px-4 py-3 sm:px-6">
+                            {channels.length > 0 && !isPending && (
+                                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                                     <button
-                                        className="mb-4 text-[13px] font-medium cursor-pointer"
+                                        type="button"
+                                        className="inline-flex items-center rounded-full border border-border/80 bg-background/80 px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
                                         onClick={handleSelectAll}
                                     >
-                                        {selectedChannels.length === connectedChannels.length ? "Tout désélectionner" : "Tout sélectionner"}
+                                        {selectedChannels.length === connectedChannels.length
+                                            ? "Tout désélectionner"
+                                            : "Tout sélectionner"}
                                     </button>
-                                )}
-                                <div className="flex flex-wrap gap-4">
-                                    {isPending ? (
-                                        Array.from({ length: 6 }).map((_, index) => (
-                                            <Skeleton key={index} className="size-[50px] rounded-xl" />
-                                        ))
-                                    ) : (
-                                        channels?.map((channel) => {
-                                            const selected = selectedChannels.includes(channel.id)
-                                            return (
-                                                <Tooltip key={channel.id}>
-                                                    <TooltipTrigger asChild>
-                                                        <button
-                                                            style={{ "--channel-color": channel.color } as React.CSSProperties}
-                                                            className={cn(
-                                                                "relative shrink-0 rounded-xl p-0 transition-all cursor-pointer",
-                                                                selected ? "ring-2 ring-(--channel-color) ring-offset-1" : "grayscale!"
-                                                            )}
-                                                            onClick={() => {
-                                                                toggleChannel(
-                                                                    channel.id,
-                                                                    channel.character_limit
-                                                                )
-                                                            }}>
-
-                                                            <ChannelAvatar
-                                                                className=""
-                                                                type={channel.type}
-                                                                color={channel.color}
-                                                                profileImage={channel.profile_image}
-                                                            />
-                                                        </button>
-                                                    </TooltipTrigger>
-                                                    <TooltipContent>
-                                                        Aperçu {channel.handle || channel.name}
-                                                    </TooltipContent>
-                                                </Tooltip>
-                                            )
-                                        })
+                                    {selectedChannels.length > 0 && (
+                                        <span className="text-[11px] font-medium text-muted-foreground">
+                                            {selectedChannels.length} réseau{selectedChannels.length > 1 ? "x" : ""} sélectionné{selectedChannels.length > 1 ? "s" : ""}
+                                        </span>
                                     )}
                                 </div>
-                            </div>
+                            )}
 
-                            <div className="channel--content relative 
-                                        flex flex-col px-8 min-h-[300px] 
-                                        h-full overflow-y-auto">
-                                {selectedChannels.length === 0 ? (
-                                    <div className="border rounded-xl p-4">
-                                        <ContentTextarea
-                                            value={globalContent?.text || ""}
-                                            title={globalContent?.title || ""}
-                                            images={globalContent?.images || []}
-                                            placeholder="Rédigez votre contenu principal ici... Il sera copié vers les canaux lorsque vous les sélectionnerez"
-                                            minHeight={270}
-                                            showAIAssistant={true}
-                                            disabled={!hasConnectedChannel}
-                                            showTitleInput={true}
-                                            contentClass="text-sm placeholder:opacity-50 pt-0!"
-                                            onChange={(text) => handleGlobalContentChange(text, globalContent.images, globalContent.title)}
-                                            onTitleChange={(title) => handleGlobalContentChange(globalContent.text, globalContent.images, title)}
-                                            onImagesChange={(images) =>
-                                                handleGlobalContentChange(globalContent.text, images, globalContent.title)
-                                            }
-                                        />
-                                    </div>
+                            <div className="flex gap-3 overflow-x-auto px-1 py-1 sm:flex-wrap">
+                                {isPending ? (
+                                    Array.from({ length: 6 }).map((_, index) => (
+                                        <Skeleton key={index} className="size-[52px] shrink-0 rounded-2xl" />
+                                    ))
                                 ) : (
-                                    <Accordion
-                                        type="single"
-                                        collapsible
-                                        value={activeAccordion}
-                                        className="w-full space-y-3"
-                                        onValueChange={(val) => {
-                                            handleAccordionChange(val)
-                                        }}
-                                    >
-                                        {selectedChannelsList?.map((channel) => {
-                                            const content = channelContent[channel.id] || { title: "", text: "", images: [] };
-                                            const isExpanded = activeAccordion === channel.id;
-                                            const icon = getChannelIcon(channel.type);
-                                            return (
-                                                <AccordionItem
-                                                    key={channel.id}
-                                                    value={channel.id}
-                                                    className="border rounded-xl"
-                                                >
-                                                    {!isExpanded && (
-                                                        <AccordionTrigger
-                                                            className="w-full px-3 cursor-pointer [&>svg]:hidden! hover:bg-muted
-hover:no-underline! justify-start gap-3 
-"
-                                                        >
-                                                            <span>
-                                                                <HugeiconsIcon
-                                                                    icon={icon}
-                                                                    className={cn(
-                                                                        "shrink-0 text-white! size-5! p-[3px] rounded-sm",
-                                                                    )}
-                                                                    style={{ background: channel.color }}
-                                                                />
-                                                            </span>
-                                                            {content.title || content.text ? (
-                                                                <p className="text-sm text-muted-foreground/80 
-truncate flex-1 text-left max-w-[400px]">
-                                                                    {stripRichTextFormatting(content.title ? `${content.title}\n\n${content.text}` : content.text)}
-                                                                </p>
-                                                            ) : (
-                                                                <p className="text-sm tex-muted">Que souhaitez-vous partager ?</p>
-                                                            )}
-                                                        </AccordionTrigger>
-                                                    )}
-
-                                                    <AccordionContent className="overflow-visible">
-                                                        <div className="flex pt-3 px-3 gap-3">
-                                                            {isExpanded && (
-                                                                <span>
-                                                                    <HugeiconsIcon
-                                                                        icon={icon}
-                                                                        className={cn(
-                                                                            "shrink-0 text-white! size-5! p-[3px] rounded-sm",
-                                                                        )}
-                                                                        style={{ background: channel.color }}
-                                                                    />
-                                                                </span>
-                                                            )}
-
-                                                            <div className="flex-1">
-                                                                {!content?.title && !content?.text && !content?.images?.length && (
-                                                                    <div className="w-full flex items-center gap-2 rounded-md
-bg-[#ffefd0] px-3 py-1 text-xs text-amber-700
-dark:bg-amber-950/40
-dark:text-amber-400">
-                                                                        <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                                                                        <p>Veuillez inclure au moins du texte ou une pièce jointe.</p>
-                                                                    </div>
-                                                                )}
-
-                                                                <ContentTextarea
-                                                                    value={content?.text || ""}
-                                                                    title={content?.title || ""}
-                                                                    images={content?.images || []}
-                                                                    placeholder="Commencez à écrire ou laissez-vous inspirer par l'IA"
-                                                                    minHeight={260}
-                                                                    contentClass="text-sm placeholder:opacity-50 pt-0"
-                                                                    showAIAssistant={true}
-                                                                    showTitleInput={true}
-                                                                    onAIAssistantClick={() => {
-                                                                        setSelectedRightTab("ai")
-                                                                    }}
-                                                                    onChange={(text) => handleTextChange(
-                                                                        channel.id, text, channel.character_limit
-                                                                    )}
-                                                                    onTitleChange={(title) => handleTitleChange(channel.id, title)}
-                                                                    onImagesChange={(images) => {
-                                                                        setChannelContent((prev) => (
-                                                                            {
-                                                                                ...prev,
-                                                                                [channel.id]: {
-                                                                                    ...content,
-                                                                                    images,
-                                                                                }
-                                                                            }
-                                                                        ))
-                                                                    }}
-
-                                                                    renderToolbarRight={
-                                                                        <div className="flex items-center gap-3">
-                                                                            <span className={cn(
-                                                                                "text-[10px] font-medium px-2 py-0.5 rounded-full",
-                                                                                (getPlainTextLength(content?.text || "") >= Number(channel.character_limit) * 0.9)
-                                                                                    ? "bg-orange-100 text-orange-600"
-                                                                                    : "bg-muted text-muted-foreground"
-                                                                            )}>
-                                                                                {getPlainTextLength(content?.text || "")} / {channel.character_limit}
-                                                                            </span>
-                                                                        </div>
-                                                                    }
-
-                                                                />
-                                                            </div>
-                                                        </div>
-                                                    </AccordionContent>
-                                                </AccordionItem>
-                                            )
-                                        })}
-                                    </Accordion>
+                                    channels.map((channel) => {
+                                        const selected = selectedChannels.includes(channel.id);
+                                        return (
+                                            <Tooltip key={channel.id}>
+                                                <TooltipTrigger asChild>
+                                                    <button
+                                                        type="button"
+                                                        style={{ "--channel-color": channel.color } as React.CSSProperties}
+                                                        className={cn(
+                                                            "relative shrink-0 cursor-pointer rounded-2xl p-0.5 transition-all",
+                                                            selected
+                                                                ? "ring-2 ring-(--channel-color) ring-offset-2 ring-offset-background"
+                                                                : "opacity-65 grayscale hover:opacity-100"
+                                                        )}
+                                                        onClick={() => toggleChannel(channel.id)}
+                                                    >
+                                                        <ChannelAvatar
+                                                            type={channel.type}
+                                                            color={channel.color}
+                                                            profileImage={channel.profile_image}
+                                                        />
+                                                    </button>
+                                                </TooltipTrigger>
+                                                <TooltipContent>
+                                                    {channel.handle ? `@${channel.handle}` : channel.name}
+                                                </TooltipContent>
+                                            </Tooltip>
+                                        );
+                                    })
                                 )}
-
                             </div>
                         </div>
 
-
-                        {/* Right — channel preview */}
-                        {selectedRightTab && (
-                            <div className="w-[350px] flex flex-col shrink-0 border-l border-border
-            bg-muted/30 h-full
-            ">
-                                <div className="py-4 flex-1 flex flex-col h-full">
-                                    {selectedRightTab === "ai" && (
-                                        <div className="px-6">
-                                            <AIAssistant 
-                            content={stripRichTextFormatting(channelContent[activeAccordion]?.text || 
-                                globalContent?.text || "")}
-                            channelId={channels.find((c) => c.id === activeAccordion)?.channel_type_id}
-                            onGenerate={(content:any) => {
-                                if(globalContent?.text){
-                                    setGlobalContent((prev) => ({
-                                        ...prev,
-                                        text: content,
-                                    }))
-                                }
-                                setChannelContent((prev) => ({
-                                ...prev,
-                                [activeAccordion]: {
-                                    ...prev[activeAccordion],
-                                    text: content,
-                                }
-                                }))
-                            }}
-                        />
+                        {/* Éditeur unique (commun par défaut, ou par onglet si personnalisé) */}
+                        <div className="channel--content relative flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-3 sm:px-6 sm:py-4">
+                            {selectedChannelsList.length >= 2 && (
+                                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border/80 bg-muted/30 px-3 py-2">
+                                    {isCustomizing ? (
+                                        <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+                                            {selectedChannelsList.map((channel) => {
+                                                const icon = getChannelIcon(channel.type);
+                                                const isTabActive = effectiveActiveChannelId === channel.id;
+                                                return (
+                                                    <button
+                                                        key={channel.id}
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setActiveChannelTab(channel.id);
+                                                            setActivePreview(channel.id);
+                                                        }}
+                                                        className={cn(
+                                                            "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors",
+                                                            isTabActive
+                                                                ? "bg-background text-foreground shadow-sm ring-1 ring-border"
+                                                                : "text-muted-foreground hover:bg-background/60 hover:text-foreground"
+                                                        )}
+                                                    >
+                                                        <HugeiconsIcon
+                                                            icon={icon}
+                                                            className="size-4 shrink-0 rounded p-[2px] text-white!"
+                                                            style={{ background: channel.color }}
+                                                        />
+                                                        <span className="max-w-[110px] truncate">
+                                                            {channel.handle ? `@${channel.handle}` : channel.name}
+                                                        </span>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    ) : (
+                                        <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                                            <Layers className="size-3.5 shrink-0 text-primary" />
+                                            <span className="truncate font-medium text-foreground">
+                                                Contenu commun pour {selectedChannelsList.length} réseaux
+                                            </span>
                                         </div>
                                     )}
 
-                                    {selectedRightTab === "ideas" && (
-                                        <IdeasList
-                                            onSelect={handleIdeaSelect}
-                                        />
-                                    )}
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={handleToggleCustomize}
+                                        className="h-7 shrink-0 gap-1.5 rounded-full px-2.5 text-[11px] font-medium"
+                                    >
+                                        <SlidersHorizontal className="size-3" />
+                                        {isCustomizing ? "Contenu commun" : "Personnaliser par réseau"}
+                                    </Button>
+                                </div>
+                            )}
 
-                                    {selectedRightTab === "preview" && (
+                            <div className="rounded-3xl border border-border bg-background p-3 shadow-sm sm:p-4">
+                                {selectedChannelsList.length === 1 && (
+                                    <div className="mb-2.5 flex items-center gap-2 border-b border-border/60 pb-2 text-xs text-muted-foreground">
+                                        <HugeiconsIcon
+                                            icon={getChannelIcon(selectedChannelsList[0].type)}
+                                            className="size-4 shrink-0 rounded p-[2px] text-white!"
+                                            style={{ background: selectedChannelsList[0].color }}
+                                        />
+                                        <span className="truncate font-medium text-foreground">
+                                            {selectedChannelsList[0].name}
+                                            {selectedChannelsList[0].handle ? ` · @${selectedChannelsList[0].handle}` : ""}
+                                        </span>
+                                    </div>
+                                )}
+
+                                <ContentTextarea
+                                    value={activeContent.text || ""}
+                                    title={activeContent.title || ""}
+                                    images={activeContent.images || []}
+                                    placeholder={
+                                        selectedChannelsList.length === 0
+                                            ? "Rédigez votre contenu principal ici... Il sera appliqué aux réseaux sélectionnés"
+                                            : isCustomizing && activeChannel
+                                                ? `Contenu personnalisé pour ${activeChannel.name}...`
+                                                : "Rédigez votre publication ou laissez-vous inspirer par l'IA..."
+                                    }
+                                    minHeight={210}
+                                    showAIAssistant={true}
+                                    disabled={!hasConnectedChannel}
+                                    showTitleInput={true}
+                                    contentClass="text-sm placeholder:opacity-50 pt-0!"
+                                    onAIAssistantClick={() => setSelectedRightTab("ai")}
+                                    onChange={handleTextChange}
+                                    onTitleChange={handleTitleChange}
+                                    onImagesChange={handleImagesChange}
+                                    renderToolbarRight={
+                                        activeLimit > 0 ? (
+                                            <div className="flex items-center gap-2">
+                                                <span
+                                                    className={cn(
+                                                        "rounded-full px-2 py-0.5 text-[10px] font-medium",
+                                                        isOverLimit
+                                                            ? "bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-400"
+                                                            : isNearLimit
+                                                                ? "bg-orange-100 text-orange-600 dark:bg-orange-950/50 dark:text-orange-400"
+                                                                : "bg-muted text-muted-foreground"
+                                                    )}
+                                                >
+                                                    {currentTextLength} / {activeLimit}
+                                                    {!isCustomizing && selectedChannelsList.length >= 2 && limitChannel
+                                                        ? ` (${limitChannel.name})`
+                                                        : ""}
+                                                </span>
+                                            </div>
+                                        ) : undefined
+                                    }
+                                />
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Panneau latéral droit (Idées / Assistant / Aperçu) */}
+                    {selectedRightTab && (
+                        <div className="max-h-[38dvh] shrink-0 overflow-y-auto border-t border-border bg-muted/30 md:h-full md:max-h-none md:w-[320px] md:border-l md:border-t-0 lg:w-[360px]">
+                            <div className="flex h-full flex-col py-4">
+                                {selectedRightTab === "ai" && (
+                                    <div className="px-4 sm:px-6">
+                                        <AIAssistant
+                                            content={stripRichTextFormatting(activeContent.text || "")}
+                                            channelId={
+                                                activeChannel?.channel_type_id ??
+                                                selectedChannelsList[0]?.channel_type_id
+                                            }
+                                            onGenerate={(generated: string) => {
+                                                updateActiveContent((prev) => ({
+                                                    ...prev,
+                                                    text: generated,
+                                                }));
+                                            }}
+                                        />
+                                    </div>
+                                )}
+
+                                {selectedRightTab === "ideas" && (
+                                    <IdeasList onSelect={handleIdeaSelect} />
+                                )}
+
+                                {selectedRightTab === "preview" && (
+                                    <div className="flex h-full flex-col gap-3">
+                                        {selectedChannelsList.length >= 2 && (
+                                            <div className="flex items-center gap-1.5 overflow-x-auto px-4 sm:px-6">
+                                                {selectedChannelsList.map((ch) => (
+                                                    <button
+                                                        key={ch.id}
+                                                        type="button"
+                                                        onClick={() => setActivePreview(ch.id)}
+                                                        className={cn(
+                                                            "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                                                            effectivePreviewId === ch.id
+                                                                ? "border-primary bg-primary/10 text-primary"
+                                                                : "border-border bg-background text-muted-foreground hover:text-foreground"
+                                                        )}
+                                                    >
+                                                        {ch.name}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
                                         <PreviewPanel
                                             channel={previewChannel}
                                             content={previewContent}
                                         />
-                                    )}
-                                </div>
+                                    </div>
+                                )}
                             </div>
-
-                        )}
-
-                    </div>
+                        </div>
+                    )}
                 </div>
 
-                <DialogFooter className="px-8 pt-5 pb-4 m-0!">
+                {/* ── Footer (boutons de publication toujours visibles) ── */}
+                <div className="shrink-0 border-t border-border/70 bg-background px-4 py-3 sm:px-6">
                     {hasConnectedChannel ? (
-                        <div className="w-full flex items-center justify-between
-                        gap-2
-                        ">
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                             <Button
+                                type="button"
                                 size="lg"
                                 variant="ghost"
+                                className="w-full sm:w-auto"
                                 disabled={createPostMutation.isPending}
                                 onClick={() => handleCreatePost(POST_STATUS.DRAFT)}
                             >
-                                {createPostMutation.isPending && createPostMutation.variables.status === POST_STATUS.DRAFT && <Spinner />}
+                                {createPostMutation.isPending && createPostMutation.variables?.status === POST_STATUS.DRAFT && <Spinner />}
                                 Enregistrer le brouillon
                             </Button>
-                            <ButtonGroup className="p-0!">
+                            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                                 <ScheduleDatePicker
                                     date={date}
-                                    setDate={setDate}
+                                    setDate={setDateOverride}
                                     time={timeSlot}
                                     setTime={setTimeSlot}
-                                    renderButton={(isDatePassed, isTimeNotAvailable) => <Button
-                                        size="lg"
-                                        className="border py-4.5 px-4"
-                                        disabled={createPostMutation.isPending || !date || !timeSlot || isDatePassed || isTimeNotAvailable}
-                                        onClick={() => {
-                                            if (isDatePassed || isTimeNotAvailable) {
-                                                toast.error("Veuillez sélectionner une date et une heure valides")
-                                                return;
-                                            }
-                                            handleCreatePost()
-                                        }}
-                                    >
-                                        {createPostMutation.isPending && createPostMutation.variables.status === undefined && <Spinner />}
-                                        Planifier la publication
-                                    </Button>}
-
+                                    className="w-full sm:w-auto"
+                                    renderButton={(isDatePassed, isTimeNotAvailable) => (
+                                        <Button
+                                            type="button"
+                                            size="lg"
+                                            className="w-full border border-primary bg-primary px-4 text-primary-foreground hover:bg-primary/90 sm:w-auto"
+                                            disabled={createPostMutation.isPending || !date || !timeSlot || isDatePassed || isTimeNotAvailable}
+                                            onClick={() => {
+                                                if (isDatePassed || isTimeNotAvailable) {
+                                                    toast.error("Veuillez sélectionner une date et une heure valides");
+                                                    return;
+                                                }
+                                                handleCreatePost();
+                                            }}
+                                        >
+                                            {createPostMutation.isPending && createPostMutation.variables?.status === undefined && <Spinner />}
+                                            Planifier la publication
+                                        </Button>
+                                    )}
                                 />
-                            </ButtonGroup>
+                            </div>
                         </div>
                     ) : (
-                        <Button size="lg" asChild>
+                        <Button size="lg" className="w-full bg-primary text-primary-foreground" asChild>
                             <Link href="/settings">Connectez un canal pour publier</Link>
                         </Button>
                     )}
-                </DialogFooter>
-
+                </div>
             </DialogContent>
         </Dialog>
-    )
-}
+    );
+};
 
-export default CreatePostDialog
+export default CreatePostDialog;

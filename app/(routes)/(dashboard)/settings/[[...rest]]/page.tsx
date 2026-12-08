@@ -1,4 +1,5 @@
 "use client"
+import { Suspense } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import Image from "next/image"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -124,7 +125,9 @@ const SettingsPage = () => {
             </TabsContent>
 
             <TabsContent value="channels">
-              <ChannelsTab  />
+              <Suspense fallback={<div className="p-6 text-xs text-mute">Chargement des canaux...</div>}>
+                <ChannelsTab />
+              </Suspense>
             </TabsContent>
 
             <TabsContent value="appearance">

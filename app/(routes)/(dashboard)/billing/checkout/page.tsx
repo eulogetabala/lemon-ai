@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
@@ -18,7 +18,7 @@ import { PLAN_CONFIGS, getCheckoutAmountFCFA, type PlanId, type PlanInterval } f
 
 type OperatorType = "mtn_congo" | "airtel_congo";
 
-export default function MobileMoneyCheckoutPage() {
+function MobileMoneyCheckoutContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -349,5 +349,13 @@ export default function MobileMoneyCheckoutPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function MobileMoneyCheckoutPage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-center text-xs text-slate-500">Chargement...</div>}>
+      <MobileMoneyCheckoutContent />
+    </Suspense>
   );
 }

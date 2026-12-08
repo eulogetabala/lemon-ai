@@ -127,14 +127,16 @@ const IdeaDialog = ({
                             />
                         </div>
 
-                        <div className="shrink-0 flex items-center justify-end gap-2 border-t border-border px-5 py-3">
+                        <div className="shrink-0 flex items-center justify-end gap-2 border-t border-border bg-white/80 px-5 py-3 backdrop-blur-sm">
                             <Button
                                 size="lg"
+                                className="bg-[#f97316] text-white shadow-[0_12px_28px_-16px_rgba(249,115,22,0.9)] hover:bg-[#ea580c]"
                                 disabled={isSaving || !title.trim()}
                                 onClick={handleSave}
                             >
                                 {isSaving && <Spinner />}
-                                Enregistrer l'idée</Button>
+                                Enregistrer l'idée
+                            </Button>
                         </div>
                     </div>
 

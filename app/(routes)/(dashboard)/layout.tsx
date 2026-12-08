@@ -2,6 +2,7 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import AppSidebar from "./_common/app-sidebar";
 import { Bell, Search } from "lucide-react";
 import { UserButton } from "@clerk/nextjs";
+import DuePostsPoller from "@/components/schedule/due-posts-poller";
 
 export default function DashboardLayout({
   children,
@@ -54,6 +55,7 @@ export default function DashboardLayout({
 
           {/* Main content viewport */}
           <main className="relative flex-1 overflow-y-auto px-6 py-6 scrollbar-thin">
+            <DuePostsPoller />
             <div className="mx-auto max-w-[1440px]">{children}</div>
           </main>
         </div>

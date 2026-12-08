@@ -1,6 +1,6 @@
 "use client"
 import * as React from "react"
-import { parse, set } from "date-fns"
+import { set } from "date-fns"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import {
@@ -8,7 +8,7 @@ import {
     ScanEye,
     Lightbulb,
 } from "lucide-react"
-import { ScheduleDatePicker } from "./schedule-date-picker"
+import { parseScheduleTime, ScheduleDatePicker } from "./schedule-date-picker"
 import { Button } from "@/components/ui/button"
 import {
     Dialog,
@@ -121,10 +121,7 @@ export function EditPostDialog({
                 setDate(date)
                 const hours = date.getHours()
                 const minutes = date.getMinutes()
-                const ampm = hours >= 12 ? "PM" : "AM"
-                const h = hours % 12 || 12
-                const m = minutes.toString().padStart(2, "0")
-                setTime(`${h}:${m} ${ampm}`)
+                setTime(`${hours.toString().padStart(2, "0")}:${minutes.toString().padStart(2, "0")}`)
             }
         }, [post])
 
@@ -140,10 +137,10 @@ export function EditPostDialog({
             return
         }
 
-        const parsedTime = parse(time, "h:mm a", new Date())
+        const parsedTime = parseScheduleTime(time)
         const finalDate = set(date || new Date(), {
-            hours: parsedTime.getHours(),
-            minutes: parsedTime.getMinutes(),
+            hours: parsedTime?.hours ?? 0,
+            minutes: parsedTime?.minutes ?? 0,
             seconds: 0,
             milliseconds: 0
         })

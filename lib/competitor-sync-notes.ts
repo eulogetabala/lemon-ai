@@ -51,10 +51,14 @@ export const FB_PUBLIC_FEED_REQUIREMENT =
  */
 export const FB_PUBLIC_NOTE_PREFIX = "Données Facebook publiques"
 
+/** LinkedIn's public-page fallback is the normal outcome too: the official API cannot read competitor pages. */
+export const LI_PUBLIC_NOTE_PREFIX = "Données LinkedIn publiques"
+
 /** True when the note only says "we read the public page" — nothing to repair. */
 export function noteIsPublicFallback(note?: string | null): boolean {
   if (!note) return false
-  return note.trimStart().startsWith(FB_PUBLIC_NOTE_PREFIX)
+  const trimmed = note.trimStart()
+  return trimmed.startsWith(FB_PUBLIC_NOTE_PREFIX) || trimmed.startsWith(LI_PUBLIC_NOTE_PREFIX)
 }
 
 /** Graph errors arrive as multi-paragraph essays; keep the code and first sentence. */

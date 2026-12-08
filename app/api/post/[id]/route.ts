@@ -1,4 +1,6 @@
 import { POST_STATUS } from "@/constants/post";
+import { inngest } from "@/inngest/client";
+import { ensureLocalSchedulerStarted, scheduleExactPostTimer } from "@/lib/publish-post-runner";
 import { checkMonthlyPostsLimit, resolvePlanForUserId } from "@/lib/plan-limits-server";
 import { getSupabaseServerClient } from "@/lib/supabase-server";
 import { NextRequest, NextResponse } from "next/server";
@@ -99,6 +101,18 @@ export async function PATCH(
         if (error) {
             console.error("Error updating post:", error);
             return NextResponse.json({ error: "Failed to update post" }, { status: 500 });
+        }
+
+        if (postStatus === POST_STATUS.QUEUE && data?.id && data?.scheduled_at) {
+            ensureLocalSchedulerStarted();
+            scheduleExactPostTimer(data.id, data.scheduled_at);
+
+            void inngest
+                .send({
+                    name: "post/publish.requested",
+                    data: { postId: data.id, scheduledAt: data.scheduled_at },
+                })
+                .catch(() => null);
         }
 
         return NextResponse.json({ post: data });

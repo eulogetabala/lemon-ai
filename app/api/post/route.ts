@@ -1,4 +1,6 @@
 import { POST_STATUS } from "@/constants/post";
+import { inngest } from "@/inngest/client";
+import { ensureLocalSchedulerStarted, scheduleExactPostTimer } from "@/lib/publish-post-runner";
 import { getSupabaseServerClient } from "@/lib/supabase-server";
 import { ImageObject } from "@/types/post.type";
 import { checkMonthlyPostsLimit, resolvePlanForUserId } from "@/lib/plan-limits-server";
@@ -6,15 +8,9 @@ import { getWorkspaceFromRequest } from "@/lib/request-workspace";
 import { auth } from "@clerk/nextjs/server";
 import { NextRequest, NextResponse } from "next/server";
 
-type PostType = {
-    userChannelId?: string
-    channelTypeId?: string
-    content: string
-    images?: ImageObject[]
-}
-
 export async function GET(request: NextRequest) {
     try {
+        ensureLocalSchedulerStarted();
         const { supabase, userId } = await getSupabaseServerClient()
         if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
 
@@ -156,6 +152,28 @@ export async function POST(request: NextRequest) {
         if (error) {
             console.error("Error creating posts:", error)
             return NextResponse.json({ error: "Failed to create posts" }, { status: 500 })
+        }
+
+        if (postStatus === POST_STATUS.QUEUE && Array.isArray(data) && data.length > 0) {
+            ensureLocalSchedulerStarted();
+            for (const insertedPost of data) {
+                if (insertedPost?.id && insertedPost?.scheduled_at) {
+                    scheduleExactPostTimer(insertedPost.id, insertedPost.scheduled_at);
+                }
+            }
+
+            // Also notify Inngest if available (non-blocking)
+            void inngest
+                .send(
+                    data.map((insertedPost) => ({
+                        name: "post/publish.requested",
+                        data: {
+                            postId: insertedPost.id,
+                            scheduledAt: insertedPost.scheduled_at,
+                        },
+                    }))
+                )
+                .catch(() => null);
         }
 
         return NextResponse.json({ posts: data }, { status: 201 })

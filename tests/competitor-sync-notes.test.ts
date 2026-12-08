@@ -5,6 +5,7 @@ import {
   IG_PAGE_REQUIREMENT,
   IG_REQUIRED_SCOPES,
   FB_PUBLIC_NOTE_PREFIX,
+  LI_PUBLIC_NOTE_PREFIX,
   metaScopeAdvice,
   noteIsPublicFallback,
   noteNeedsMetaReconnect,
@@ -88,6 +89,10 @@ test("noteIsPublicFallback recognises every public-page note", () => {
     noteIsPublicFallback(
       `${FB_PUBLIC_NOTE_PREFIX} — le fil complet exige la fonctionnalité Page Public Content Access.`,
     ),
+    true,
+  )
+  assert.equal(
+    noteIsPublicFallback(`${LI_PUBLIC_NOTE_PREFIX} — l’API officielle ne couvre pas les pages concurrentes.`),
     true,
   )
 })

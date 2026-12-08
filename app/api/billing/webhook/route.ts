@@ -51,15 +51,16 @@ export async function POST(req: NextRequest) {
     }
 
     // external_reference format: `${userId}_${planId}_${interval}_${timestamp}`
+    // Note: Clerk userId contains an underscore (e.g. "user_2abc..."), so parse from the right.
     const parts = externalReference.split("_");
     if (parts.length < 4) {
       console.warn("[api/billing/webhook] Invalid external_reference format:", externalReference);
       return NextResponse.json({ received: true, warning: "Invalid format" });
     }
 
-    const userId = parts[0];
-    const planId = parts[1] as PlanId;
-    const interval = parts[2] as PlanInterval;
+    const interval = parts[parts.length - 2] as PlanInterval;
+    const planId = parts[parts.length - 3] as PlanId;
+    const userId = parts.slice(0, parts.length - 3).join("_");
 
     await fulfillSubscription({
       userId,
