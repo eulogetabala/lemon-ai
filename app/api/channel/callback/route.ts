@@ -128,12 +128,14 @@ export async function GET(request: NextRequest) {
             .eq("user_id", state.userId)
             .eq("workspace_id", workspace.id)
             .eq("channel_type_id", state.channelTypeId)
+            // Another account of the same network is a new channel for the quota.
+            .eq("provider_account_id", profile.providerAccountId ?? "")
             .eq("is_connected", true)
             .maybeSingle()
 
         if (!existingChannel) {
             const planId = await resolvePlanForUserId(state.userId)
-            const limitCheck = await checkChannelConnectLimit(supabase, state.userId, planId, workspace.id)
+            const limitCheck = await checkChannelConnectLimit(supabase, state.userId, planId)
             if (!limitCheck.allowed) {
                 const response = buildRedirectUrl(appUrl, redirectTo, {
                     connected: "false",

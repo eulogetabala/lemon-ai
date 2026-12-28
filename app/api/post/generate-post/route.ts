@@ -1,3 +1,4 @@
+import { buildLocalSystemPrompt, GEMINI_URL } from "@/lib/local-ai";
 import { getSupabaseServerClient } from "@/lib/supabase-server";
 import { auth } from "@clerk/nextjs/server";
 import { NextRequest, NextResponse } from "next/server";
@@ -6,7 +7,6 @@ const ACTIONS = ["generate", "rephrase", "shorten", "expand"] as const;
 type ActionType = (typeof ACTIONS)[number];
 
 const GEMINI_API_KEY = process.env.GOOGLE_AI_API_KEY;
-const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-lite:generateContent`;
 
 async function callGemini(systemPrompt: string, userPrompt: string): Promise<string> {
     if (!GEMINI_API_KEY) throw new Error("GOOGLE_AI_API_KEY is not configured");
@@ -41,13 +41,17 @@ export async function POST(request: NextRequest) {
             return NextResponse.json({ error: "La génération de contenu par IA nécessite le forfait Pro ou supérieur." }, { status: 403 });
         }
 
-        const { action, content = "", prompt = "", channelId } = await request.json()
+        const { action, content = "", prompt = "", channelId, sector, language } = await request.json()
 
         if (!ACTIONS.includes(action as ActionType)) {
             return NextResponse.json({ error: "Invalid action" }, { status: 400 })
         }
         if (action === "generate" && !prompt.trim()) {
             return NextResponse.json({ error: "Prompt is required for generate action" }, { status: 400 })
+        }
+
+        if (!GEMINI_API_KEY) {
+            return NextResponse.json({ error: "L'assistant IA n'est pas encore configuré sur ce serveur." }, { status: 503 });
         }
 
         let channelType: string | undefined;
@@ -69,34 +73,21 @@ export async function POST(request: NextRequest) {
         }
 
         const text = await callGemini(
-            buildSystemPrompt(channelType, characterLimit),
+            buildLocalSystemPrompt({ sector, language, channelType, characterLimit }),
             buildUserPrompt(action as ActionType, content, prompt)
         );
 
         return NextResponse.json({ content: text })
     } catch (error) {
         console.error("Error generating post:", error)
-        return NextResponse.json({ error: "Failed to generate post" }, { status: 500 })
+        return NextResponse.json({ error: "L'assistant n'a pas répondu. Réessayez dans un instant." }, { status: 500 })
     }
 }
 
-function buildSystemPrompt(channelType?: string, characterLimit?: number) {
-    const parts = [
-        "You are a social media writing assistant.",
-        "Return only the final post text.",
-        "Do not add quotes, labels, bullet points, or explanations.",
-        "Do not use markdown formatting like **, *, #, or backticks.",
-        "Return plain text only.",
-    ]
-    if (channelType) parts.push(`Write for ${channelType}. Match the platform's tone, style, and expected length. Add relevant hashtags.`);
-    if (characterLimit) parts.push(`Must be less than the maximum character limit: ${characterLimit}.`);
-    return parts.join("\n");
-}
-
 function buildUserPrompt(action: ActionType, content: string, prompt: string) {
-    if (action === "generate") return `Write one clean social media post based on this request:\n${prompt}`
+    if (action === "generate") return `Rédige une publication à partir de cette demande :\n${prompt}`
     if (!content.trim()) throw new Error("Content is required for this action")
-    if (action === "rephrase") return `Rephrase this social media post while keeping the meaning:\n${content}`
-    if (action === "shorten") return `Shorten this social media post while keeping the key message:\n${content}`
-    return `Expand this social media post with more helpful detail while keeping the same tone:\n${content}`
+    if (action === "rephrase") return `Reformule cette publication sans en changer le sens :\n${content}`
+    if (action === "shorten") return `Raccourcis cette publication en gardant le message principal :\n${content}`
+    return `Développe cette publication avec des détails utiles, sur le même ton :\n${content}`
 }

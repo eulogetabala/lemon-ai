@@ -1,8 +1,8 @@
 import { auth } from "@clerk/nextjs/server";
+import { GEMINI_URL } from "@/lib/local-ai";
 import { NextRequest, NextResponse } from "next/server";
 
 const GEMINI_API_KEY = process.env.GOOGLE_AI_API_KEY;
-const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-lite:generateContent`;
 
 export async function POST(request: NextRequest) {
     try {
@@ -30,6 +30,7 @@ Return only valid JSON.
 The response must be an object with an "ideas" array.
 Each item must have: "title" and "description".
 Generate 3 ideas.
+Write in French, for a small business in Congo-Brazzaville (prices in FCFA, orders often via WhatsApp).
 Keep titles catchy.
 Keep descriptions practical and specific.
 Do not use markdown formatting like **, *, #, or backticks.

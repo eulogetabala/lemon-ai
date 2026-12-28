@@ -27,6 +27,10 @@ export async function POST(request: NextRequest) {
         const planId = await resolvePlanForUserId(userId);
         const workspace = await getWorkspaceFromRequest(request, supabase, userId);
 
+        if (workspace.owner_id !== userId) {
+            return NextResponse.json({ error: "Seul le propriétaire de l'espace peut connecter des comptes." }, { status: 403 });
+        }
+
         const { channelTypeId, returnTo } = await request.json();
         if (!channelTypeId) return NextResponse.json({ error: 'Channel type ID is required' }, { status: 400 });
 
@@ -52,7 +56,7 @@ export async function POST(request: NextRequest) {
             .maybeSingle();
 
         if (!existingChannel) {
-            const limitCheck = await checkChannelConnectLimit(supabase, userId, planId, workspace.id);
+            const limitCheck = await checkChannelConnectLimit(supabase, userId, planId);
             if (!limitCheck.allowed) {
                 return NextResponse.json(
                     { error: limitCheck.message || "Limite de canaux atteinte pour votre forfait. Passez au forfait Pro pour connecter des canaux illimités." },

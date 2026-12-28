@@ -1,7 +1,9 @@
 import { POST_STATUS } from "@/constants/post";
 import { inngest } from "@/inngest/client";
 import { ensureLocalSchedulerStarted, scheduleExactPostTimer } from "@/lib/publish-post-runner";
-import { checkMonthlyPostsLimit, resolvePlanForUserId } from "@/lib/plan-limits-server";
+import { resolvePlanForUserId } from "@/lib/plan-limits-server";
+import { refundCredit, reserveForPost } from "@/lib/quota";
+import { findPost, writeRefusal } from "@/lib/team-access";
 import { getSupabaseServerClient } from "@/lib/supabase-server";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -11,14 +13,17 @@ export async function GET(
 ) {
     try {
         const { id } = await params;
-        const { supabase, userId } = await getSupabaseServerClient();
+        const { userId } = await getSupabaseServerClient();
         if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        const access = await findPost(userId, id);
+        if (!access) return NextResponse.json({ error: "Post not found" }, { status: 404 });
+        const { db: supabase, ownerId } = access;
 
         const { data, error } = await supabase
             .from("scheduled_posts")
-            .select("*, user_channels(*, channel_types(*))")
+            .select("*, user_channels(id, handle, profile_image, profile_url, channel_type_id, provider_account_id, channel_types(*))")
             .eq("id", id)
-            .eq("user_id", userId)
+            .eq("user_id", ownerId)
             .single();
 
         if (error) {
@@ -42,20 +47,24 @@ export async function PATCH(
 ) {
     try {
         const { id } = await params;
-        const { supabase, userId } = await getSupabaseServerClient();
+        const { userId } = await getSupabaseServerClient();
         if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        const access = await findPost(userId, id);
+        if (!access) return NextResponse.json({ error: "Post not found" }, { status: 404 });
+        const { db: supabase, ownerId } = access;
+        const refusal = await writeRefusal({ owner_id: ownerId, role: access.role }, userId);
+        if (refusal) return NextResponse.json({ error: refusal }, { status: 403 });
 
         const { content, images, scheduledAt, status } = await request.json();
 
-        const { data: existing, error: existingError } = await supabase
-            .from("scheduled_posts")
-            .select("id, status, scheduled_at")
-            .eq("id", id)
-            .eq("user_id", userId)
-            .single();
+        const existing = access.post;
 
-        if (existingError || !existing) {
-            return NextResponse.json({ error: "Post not found" }, { status: 404 });
+        // Saving puts the post back in the queue, so a sent post must stay locked.
+        if (existing.status === POST_STATUS.PUBLISHED) {
+            return NextResponse.json({ error: "Cette publication est déjà en ligne et ne peut plus être modifiée." }, { status: 409 });
+        }
+        if ((existing.provider_response as { claimedAt?: string } | null)?.claimedAt) {
+            return NextResponse.json({ error: "Publication en cours d'envoi, réessayez dans quelques instants." }, { status: 409 });
         }
 
         const updateData: Record<string, unknown> = {};
@@ -65,42 +74,29 @@ export async function PATCH(
         const postStatus = status === POST_STATUS.DRAFT ? POST_STATUS.DRAFT : POST_STATUS.QUEUE;
         updateData.status = postStatus;
 
-        const becomingQueued =
-            postStatus === POST_STATUS.QUEUE && existing.status !== POST_STATUS.QUEUE;
-        const reschedulingIntoMonth =
-            Boolean(scheduledAt) &&
-            postStatus === POST_STATUS.QUEUE &&
-            new Date(scheduledAt).getMonth() === new Date().getMonth() &&
-            new Date(scheduledAt).getFullYear() === new Date().getFullYear() &&
-            (new Date(existing.scheduled_at).getMonth() !== new Date().getMonth() ||
-                new Date(existing.scheduled_at).getFullYear() !== new Date().getFullYear());
-
-        if (becomingQueued || reschedulingIntoMonth) {
-            const planId = await resolvePlanForUserId(userId);
-            const limitCheck = await checkMonthlyPostsLimit(supabase, userId, planId, 1);
-            if (!limitCheck.allowed) {
-                return NextResponse.json(
-                    {
-                        error:
-                            limitCheck.message ||
-                            "Limite de publications atteinte pour votre forfait. Passez au forfait Pro.",
-                    },
-                    { status: 403 }
-                );
-            }
+        if (postStatus === POST_STATUS.QUEUE) {
+            const planId = await resolvePlanForUserId(ownerId);
+            const refusal = await reserveForPost(supabase, ownerId, planId, existing, new Date(scheduledAt || existing.scheduled_at));
+            if (refusal) return NextResponse.json({ error: refusal }, { status: 403 });
         }
 
         const { data, error } = await supabase
             .from("scheduled_posts")
             .update(updateData)
             .eq("id", id)
-            .eq("user_id", userId)
+            .eq("user_id", ownerId)
+            .neq("status", POST_STATUS.PUBLISHED)
+            .is("provider_response->>claimedAt", null)
             .select()
-            .single()
+            .maybeSingle()
 
         if (error) {
             console.error("Error updating post:", error);
             return NextResponse.json({ error: "Failed to update post" }, { status: 500 });
+        }
+
+        if (!data) {
+            return NextResponse.json({ error: "La publication vient de partir et ne peut plus être modifiée." }, { status: 409 });
         }
 
         if (postStatus === POST_STATUS.QUEUE && data?.id && data?.scheduled_at) {
@@ -128,18 +124,28 @@ export async function DELETE(
 ) {
     try {
         const { id } = await params;
-        const { supabase, userId } = await getSupabaseServerClient();
+        const { userId } = await getSupabaseServerClient();
         if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        const access = await findPost(userId, id);
+        if (!access) return NextResponse.json({ error: "Post not found" }, { status: 404 });
+        const { db: supabase, ownerId } = access;
+        const refusal = await writeRefusal({ owner_id: ownerId, role: access.role }, userId);
+        if (refusal) return NextResponse.json({ error: refusal }, { status: 403 });
 
-        const { error } = await supabase
+        const { data: removed, error } = await supabase
             .from("scheduled_posts")
             .delete()
             .eq("id", id)
-            .eq("user_id", userId)
+            .eq("user_id", ownerId)
+            .select("status")
 
         if (error) {
             console.error("Error deleting post:", error);
             return NextResponse.json({ error: "Failed to delete post" }, { status: 500 });
+        }
+
+        if (removed?.[0] && removed[0].status !== POST_STATUS.PUBLISHED) {
+            await refundCredit(ownerId, id);
         }
 
         return NextResponse.json({ success: true });

@@ -81,7 +81,7 @@ export function EditPostDialog({
                     status
                 })
             });
-            if (!response.ok) throw new Error("Failed to update post");
+            if (!response.ok) throw new Error((await response.json().catch(() => null))?.error || "Impossible d’enregistrer la publication.");
             return response.json();
         },
         onSuccess: (data, variables) => {

@@ -6,13 +6,10 @@ import type { PlanId, PlanInterval } from "@/lib/plan-limits";
 export async function POST(req: NextRequest) {
   try {
     const rawBody = await req.text();
-    const signature =
-      req.headers.get("x-sebpay-signature") ||
-      req.headers.get("x-seb-signature") ||
-      req.headers.get("x-signature");
+    const signature = req.headers.get("x-sebpay-webhook-signature");
 
     const isValid = verifySebpayWebhookSignature(rawBody, signature);
-    if (!isValid && process.env.NODE_ENV === "production") {
+    if (!isValid) {
       console.error("[api/billing/webhook] Invalid signature");
       return NextResponse.json({ error: "Signature invalide" }, { status: 401 });
     }

@@ -5,6 +5,9 @@ const isPublicRoute = createRouteMatcher([
   '/sign-up(.*)',
   '/',
   '/api/inngest',
+  // Sebpay calls these without a session; each route verifies the HMAC signature.
+  '/api/billing/webhook',
+  '/api/credits/webhook',
   // OAuth providers (Instagram/Facebook/LinkedIn/...) redirect here cross-site:
   // Clerk's session is not guaranteed on this request. The route authenticates
   // via the HMAC-signed `state` parameter instead.

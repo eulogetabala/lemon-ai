@@ -1,5 +1,5 @@
 import { getWorkspaceFromRequest } from "@/lib/request-workspace";
-import { getSupabaseServerClient } from "@/lib/supabase-server";
+import { getSupabaseAdminClient, getSupabaseServerClient } from "@/lib/supabase-server";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function GET(request: NextRequest) {
@@ -14,9 +14,10 @@ export async function GET(request: NextRequest) {
             supabase.from("channel_types")
                 .select("*")
                 .order("created_at", { ascending: true }),
-            supabase.from("user_channels")
+            // Members see the owner's accounts; only safe fields are returned below.
+            getSupabaseAdminClient().from("user_channels")
                 .select("*")
-                .eq("user_id", userId)
+                .eq("user_id", workspace.owner_id)
                 .eq("workspace_id", workspace.id)
         ]);
 

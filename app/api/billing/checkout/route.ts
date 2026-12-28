@@ -49,7 +49,7 @@ export async function POST(req: NextRequest) {
         : `${baseUrl}/api/billing/webhook`;
     const redirectUrl = `${baseUrl}/api/billing/return`;
 
-    const description = `Abonnement ${planConfig.name} (${interval === "yearly" ? "Annuel" : "Mensuel"}) - Lemon AI · ${operator === "airtel_congo" ? "Airtel Money" : operator === "card" ? "Carte Bancaire" : "MTN MoMo"}`;
+    const description = `Abonnement ${planConfig.name} (${interval === "yearly" ? "Annuel" : "Mensuel"}) - KORAPULSE · ${operator === "airtel_congo" ? "Airtel Money" : operator === "card" ? "Carte Bancaire" : "MTN MoMo"}`;
 
     // Attempt to pre-create payment record
     try {
@@ -59,7 +59,7 @@ export async function POST(req: NextRequest) {
         plan_id: planId,
         interval,
         amount_fcfa: amount,
-        currency: "XOF",
+        currency: "XAF",
         status: "pending",
         external_reference: externalReference,
         metadata: {
@@ -77,7 +77,7 @@ export async function POST(req: NextRequest) {
 
     const session = await createSebpayCheckoutSession({
       amount,
-      currency: "XOF",
+      currency: "XAF",
       externalReference,
       callbackUrl,
       redirectUrl,

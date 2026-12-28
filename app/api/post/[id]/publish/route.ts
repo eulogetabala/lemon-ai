@@ -1,4 +1,7 @@
 import { publishSingleScheduledPost } from "@/lib/publish-post-runner";
+import { resolvePlanForUserId } from "@/lib/plan-limits-server";
+import { reserveForPost } from "@/lib/quota";
+import { findPost, writeRefusal } from "@/lib/team-access";
 import { getSupabaseServerClient } from "@/lib/supabase-server";
 import { NextResponse } from "next/server";
 
@@ -8,24 +11,26 @@ export async function POST(
 ) {
     try {
         const { id } = await params;
-        const { supabase, userId } = await getSupabaseServerClient();
+        const { userId } = await getSupabaseServerClient();
         if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-        const { data: post, error: postError } = await supabase
-            .from("scheduled_posts")
-            .select("id, status")
-            .eq("id", id)
-            .eq("user_id", userId)
-            .single();
+        const access = await findPost(userId, id);
+        if (!access) return NextResponse.json({ error: "Post not found" }, { status: 404 });
+        const { db: supabase, post, ownerId } = access;
+        const forbidden = await writeRefusal({ owner_id: ownerId, role: access.role }, userId);
+        if (forbidden) return NextResponse.json({ error: forbidden }, { status: 403 });
 
-        if (postError || !post) return NextResponse.json({ error: "Post not found" }, { status: 404 });
         if (post.status === "published") return NextResponse.json({ error: "Post already published" }, { status: 400 });
+
+        const planId = await resolvePlanForUserId(ownerId);
+        const refusal = await reserveForPost(supabase, ownerId, planId, post, new Date());
+        if (refusal) return NextResponse.json({ error: refusal }, { status: 403 });
 
         const { error: updateError } = await supabase
             .from("scheduled_posts")
             .update({ status: "queue", scheduled_at: new Date().toISOString() })
             .eq("id", id)
-            .eq("user_id", userId);
+            .eq("user_id", ownerId);
 
         if (updateError) {
             console.error("Publish route: failed to queue post", updateError);

@@ -1,4 +1,4 @@
-import { CREDIT_PACKS, addCredits, isPaymentRefAlreadyProcessed } from "@/lib/credits";
+import { CREDIT_PACKS, applyCredit } from "@/lib/credits";
 import { verifySebpayWebhookSignature } from "@/lib/sebpay";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -11,10 +11,7 @@ export async function POST(request: NextRequest) {
   }
 
   // Verify Sebpay webhook signature
-  const signature =
-    request.headers.get("X-SebPay-Signature") ??
-    request.headers.get("X-Sebpay-Signature") ??
-    request.headers.get("x-sebpay-signature");
+  const signature = request.headers.get("x-sebpay-webhook-signature");
 
   if (!verifySebpayWebhookSignature(rawBody, signature)) {
     console.warn("[credits/webhook] Invalid webhook signature");
@@ -68,23 +65,18 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ received: true, skipped: true, reason: "unknown_pack" }, { status: 200 });
   }
 
-  // Idempotency: skip if payment reference was already processed
-  const paymentRef = transactionId || externalReference;
-  const alreadyProcessed = await isPaymentRefAlreadyProcessed(paymentRef);
-  if (alreadyProcessed) {
-    return NextResponse.json({ received: true, skipped: true, reason: "already_processed" }, { status: 200 });
-  }
-
   try {
-    await addCredits(
+    const added = await applyCredit(
       userId,
       pack.credits,
-      `Achat ${pack.name} (${pack.credits} crédits)`,
-      paymentRef
+      transactionId || externalReference,
+      `Achat ${pack.name} (${pack.credits} crédits)`
     );
-    console.info(`[credits/webhook] Added ${pack.credits} credits to user ${userId} (pack: ${packId})`);
+    if (!added) {
+      return NextResponse.json({ received: true, skipped: true, reason: "already_processed" }, { status: 200 });
+    }
   } catch (err) {
-    console.error("[credits/webhook] addCredits failed:", err);
+    console.error("[credits/webhook] applyCredit failed:", err);
     return NextResponse.json({ error: "Échec de l'ajout des crédits" }, { status: 500 });
   }
 

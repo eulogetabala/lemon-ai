@@ -25,7 +25,7 @@ const SettingsPage = () => {
           </div>
           <div>
             <h1 className="text-xl font-extrabold tracking-tight text-ink">Paramètres</h1>
-            <p className="text-[13px] text-mute mt-0.5">Configurez votre espace de travail Lemon.ai</p>
+            <p className="text-[13px] text-mute mt-0.5">Configurez votre espace de travail KORAPULSE</p>
           </div>
         </div>
 
@@ -136,7 +136,7 @@ const SettingsPage = () => {
                 <div className="relative border-b border-hairline px-6 py-5">
                   <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-lemon/40 to-transparent" />
                   <h2 className="text-sm font-extrabold tracking-tight text-ink">Apparence</h2>
-                  <p className="text-xs text-mute mt-0.5">Personnalisez l'apparence de Lemon AI</p>
+                  <p className="text-xs text-mute mt-0.5">Personnalisez l'apparence de KORAPULSE</p>
                 </div>
 
                 <div className="p-6 space-y-6">

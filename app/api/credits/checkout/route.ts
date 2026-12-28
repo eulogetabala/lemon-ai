@@ -1,4 +1,4 @@
-import { CREDIT_PACKS } from "@/lib/credits";
+import { areCreditsEnabled, CREDIT_PACKS } from "@/lib/credits";
 import { createSebpayCheckoutSession } from "@/lib/sebpay";
 import { auth } from "@clerk/nextjs/server";
 import { NextRequest, NextResponse } from "next/server";
@@ -28,11 +28,16 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Pack de crédits introuvable" }, { status: 404 });
     }
 
+    // Never take money for credits that cannot be recorded.
+    if (!(await areCreditsEnabled())) {
+      return NextResponse.json({ error: "La recharge de crédits n'est pas encore activée." }, { status: 503 });
+    }
+
     const externalReference = `credits_${userId}_${packId}_${Date.now()}`;
 
     const { sessionId, checkoutUrl } = await createSebpayCheckoutSession({
       amount: pack.fcfa,
-      currency: "XOF",
+      currency: "XAF",
       externalReference,
       callbackUrl: `${APP_URL}/api/credits/webhook`,
       redirectUrl: `${APP_URL}/dashboard?credits=success`,

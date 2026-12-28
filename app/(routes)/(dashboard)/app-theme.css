@@ -1,0 +1,55 @@
+/* Dashboard theme, matching the landing: warm black, white, one orange.
+   Set on <body> so that dialogs and menus (rendered in portals) inherit it. */
+body:has(.kp-app) {
+  --ink: #16110f;
+  --moss: #16110f;
+  --lemon: #ff5722;
+  --paper: #f7f5f3;
+  --mute: #6b625e;
+  --mist: #f1eeeb;
+  --forest: #16110f;
+  --sage: #b5aca7;
+  --hairline: #e8e3df;
+  --background: #f7f5f3;
+  --foreground: #16110f;
+  --card-foreground: #16110f;
+  --popover-foreground: #16110f;
+  --secondary: #f1eeeb;
+  --secondary-foreground: #16110f;
+  --muted: #f1eeeb;
+  --muted-foreground: #6b625e;
+  --accent: #ffede6;
+  --accent-foreground: #b83a0c;
+  --border: #e8e3df;
+  --input: #e8e3df;
+  --sidebar: #16110f;
+  --sidebar-accent: #2a221e;
+  --sidebar-border: #2a221e;
+  --radius: 14px;
+
+  /* Pages use Tailwind slate utilities: warm them all in one place. */
+  --color-slate-50: #f9f7f6;
+  --color-slate-100: #f1eeeb;
+  --color-slate-200: #e8e3df;
+  --color-slate-300: #d6cfca;
+  --color-slate-400: #8f8580;
+  --color-slate-500: #6b625e;
+  --color-slate-600: #544c48;
+  --color-slate-700: #3d3633;
+  --color-slate-800: #2a2421;
+  --color-slate-900: #16110f;
+  --color-slate-950: #0e0a09;
+
+  font-family: var(--kp-body), ui-sans-serif, system-ui, sans-serif;
+}
+
+body:has(.kp-app) :is(h1, h2) {
+  font-family: var(--kp-display), ui-sans-serif, system-ui, sans-serif;
+  font-variation-settings: "wdth" 110;
+  letter-spacing: -0.015em;
+}
+body:has(.kp-app) :is(h3, h4) { font-family: var(--kp-body), ui-sans-serif, system-ui, sans-serif; }
+
+/* Floor for the very small labels used across pages. */
+body:has(.kp-app) :is(.text-\[9px\], .text-\[10px\]) { font-size: 0.71875rem; }
+body:has(.kp-app) .text-\[11px\] { font-size: 0.75rem; }

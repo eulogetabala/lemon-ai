@@ -52,7 +52,7 @@ export async function fulfillSubscription(
           plan_id: planId,
           interval,
           amount_fcfa: amountFCFA,
-          currency: "XOF",
+          currency: "XAF",
           status: transactionStatus.toLowerCase() === "pending" ? "pending" : "rejected",
           external_reference: externalReference,
           checkout_session_id: checkoutSessionId,
@@ -60,7 +60,7 @@ export async function fulfillSubscription(
           metadata: metadata || {},
           updated_at: new Date().toISOString(),
         },
-        { onConflict: "external_reference" }
+        { onConflict: "external_reference", ignoreDuplicates: true }
       );
     } catch (e) {
       console.warn("[fulfillSubscription] Failed to log non-approved payment:", e);
@@ -72,59 +72,75 @@ export async function fulfillSubscription(
     };
   }
 
-  // 1. Fetch current Clerk metadata to extend or set expiry
-  const client = await clerkClient();
-  const user = await client.users.getUser(userId);
-  const currentMeta = (user.publicMetadata || {}) as Record<string, any>;
+  // 1. Claim the payment. The webhook and the return URL both land here, and the
+  // return URL can be reloaded: a given reference must extend the plan only once.
+  const record = {
+    user_id: userId,
+    plan_id: planId,
+    interval,
+    amount_fcfa: amountFCFA,
+    currency: "XAF",
+    status: "approved",
+    external_reference: externalReference,
+    checkout_session_id: checkoutSessionId,
+    transaction_id: transactionId,
+    metadata: metadata || {},
+    paid_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  };
 
-  let baseDate = new Date();
-  if (currentMeta.plan === planId && currentMeta.planExpiresAt) {
-    const curExp = new Date(currentMeta.planExpiresAt);
-    if (!isNaN(curExp.getTime()) && curExp.getTime() > Date.now()) {
-      baseDate = curExp; // extend from current expiration date
+  const { data: claimed, error: claimError } = await supabase
+    .from("payments")
+    .update(record)
+    .eq("external_reference", externalReference)
+    .neq("status", "approved")
+    .select("id");
+  if (claimError) throw claimError;
+
+  if (!claimed?.length) {
+    const { error: insertError } = await supabase.from("payments").insert(record);
+    // 23505: unique_violation, the reference is already approved.
+    if (insertError?.code === "23505") {
+      return { success: true, message: "Paiement déjà pris en compte", plan: planId };
     }
+    if (insertError) throw insertError;
   }
 
-  const planExpiresAt = computePlanExpiry(interval, baseDate);
-
-  // 2. Update Clerk user metadata
-  await client.users.updateUser(userId, {
-    publicMetadata: {
-      ...currentMeta,
-      plan: planId,
-      planInterval: interval,
-      planExpiresAt,
-      sebpayLastPaymentRef: externalReference,
-      tier: "premium",
-      is_premium: true,
-    },
-  });
-
-  // 3. Upsert idempotent record in Supabase payments table
+  // 2. Activate or extend the plan
+  let planExpiresAt: string;
   try {
-    const { error: dbError } = await supabase.from("payments").upsert(
-      {
-        user_id: userId,
-        plan_id: planId,
-        interval,
-        amount_fcfa: amountFCFA,
-        currency: "XOF",
-        status: "approved",
-        external_reference: externalReference,
-        checkout_session_id: checkoutSessionId,
-        transaction_id: transactionId,
-        metadata: metadata || {},
-        paid_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "external_reference" }
-    );
+    const client = await clerkClient();
+    const user = await client.users.getUser(userId);
+    const currentMeta = (user.publicMetadata || {}) as Record<string, any>;
 
-    if (dbError) {
-      console.error("[fulfillSubscription] Supabase payments table error:", dbError);
+    let baseDate = new Date();
+    if (currentMeta.plan === planId && currentMeta.planExpiresAt) {
+      const curExp = new Date(currentMeta.planExpiresAt);
+      if (!isNaN(curExp.getTime()) && curExp.getTime() > Date.now()) {
+        baseDate = curExp; // extend from current expiration date
+      }
     }
-  } catch (dbErr) {
-    console.error("[fulfillSubscription] Error writing payment record to DB:", dbErr);
+
+    planExpiresAt = computePlanExpiry(interval, baseDate);
+
+    await client.users.updateUser(userId, {
+      publicMetadata: {
+        ...currentMeta,
+        plan: planId,
+        planInterval: interval,
+        planExpiresAt,
+        sebpayLastPaymentRef: externalReference,
+        tier: "premium",
+        is_premium: true,
+      },
+    });
+  } catch (error) {
+    // Release the claim so that the next call can activate the plan.
+    await supabase
+      .from("payments")
+      .update({ status: "pending", paid_at: null })
+      .eq("external_reference", externalReference);
+    throw error;
   }
 
   return {

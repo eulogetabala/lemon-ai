@@ -22,12 +22,15 @@ import { parseScheduleTime, ScheduleDatePicker } from "./schedule-date-picker";
 import Link from "next/link";
 import { Spinner } from "../ui/spinner";
 import { AIAssistant } from "./ai-assitant";
-import { getPlainTextLength, stripRichTextFormatting } from "@/lib/rich-text";
+import { getPlainTextLength, normalizeSocialPostText, stripRichTextFormatting } from "@/lib/rich-text";
+import { getRecommendedTimes } from "@/lib/congo-ai-context";
 
 type PropsType = {
     open: boolean
     onOpenChange: (open: boolean) => void
     selectedDate?: Date | null
+    /** Draft to start from. Give the dialog a new `key` to apply another one. */
+    initialText?: string
 }
 
 type ChannelContent = {
@@ -54,6 +57,9 @@ type CreatePostPayload = {
     status?: PostStatus
 }
 
+// Placeholders left by ready-made drafts and by the assistant, e.g. "[prix]".
+const BLANK_TO_FILL = /\[(?:votre|prix|numéro|adresse|date|horaires)[^\]\n]*\]/i;
+
 const EMPTY_CONTENT: ChannelContent = { title: "", text: "", images: [] };
 
 const rightTabs = [
@@ -62,9 +68,9 @@ const rightTabs = [
     { id: "preview" as ActionTabType, label: "Aperçu", icon: ScanEye },
 ]
 
-const CreatePostDialog = ({ open, onOpenChange, selectedDate }: PropsType) => {
+const CreatePostDialog = ({ open, onOpenChange, selectedDate, initialText = "" }: PropsType) => {
     const queryClient = useQueryClient();
-    const [globalContent, setGlobalContent] = useState<ChannelContent>(EMPTY_CONTENT);
+    const [globalContent, setGlobalContent] = useState<ChannelContent>(() => ({ ...EMPTY_CONTENT, text: initialText }));
     const [channelContent, setChannelContent] = useState<Record<string, ChannelContent>>({});
     const [selectedChannels, setSelectedChannels] = useState<string[]>([]);
     const [customizePerChannel, setCustomizePerChannel] = useState(false);
@@ -73,7 +79,9 @@ const CreatePostDialog = ({ open, onOpenChange, selectedDate }: PropsType) => {
     const [activePreview, setActivePreview] = useState<string>("");
     const [dateOverride, setDateOverride] = useState<Date | undefined>(undefined);
     const [defaultDate] = useState<Date>(() => new Date());
-    const [timeSlot, setTimeSlot] = useState<string>("");
+    const [timeSlot, setTimeSlot] = useState<string>(() =>
+        initialText && selectedDate && selectedDate > new Date() ? "09:00" : ""
+    );
 
     const date = dateOverride ?? selectedDate ?? defaultDate;
 
@@ -355,6 +363,13 @@ const CreatePostDialog = ({ open, onOpenChange, selectedDate }: PropsType) => {
             return;
         }
 
+        const blank = status !== POST_STATUS.DRAFT
+            && postPayloads.map((post) => post.content.match(BLANK_TO_FILL)?.[0]).find(Boolean);
+        if (blank) {
+            toast.error(`Complétez ${blank} avant de programmer, ou enregistrez en brouillon.`);
+            return;
+        }
+
         let scheduleAt = date ? new Date(date) : new Date();
         if (timeSlot) {
             const parsedTime = parseScheduleTime(timeSlot);
@@ -400,10 +415,21 @@ const CreatePostDialog = ({ open, onOpenChange, selectedDate }: PropsType) => {
     const isOverLimit = activeLimit > 0 && currentTextLength > activeLimit;
     const isNearLimit = activeLimit > 0 && currentTextLength >= activeLimit * 0.9;
 
+    const timeChannel = activeChannel ?? selectedChannelsList[0];
+    const recommendedTimes = timeChannel ? getRecommendedTimes(timeChannel.type) : [];
+    const whatsappText = normalizeSocialPostText(
+        [activeContent.title, activeContent.text].filter(Boolean).join("\n\n")
+    );
+    // WhatsApp has no scheduling API: we open it with the text, the user picks status or group.
+    const shareOnWhatsApp = () => {
+        window.open(`https://wa.me/?text=${encodeURIComponent(whatsappText)}`, "_blank", "noopener,noreferrer");
+    };
+
     return (
         <Dialog open={open} onOpenChange={handleOpenChange}>
             <DialogContent
                 showCloseButton={false}
+                aria-describedby={undefined}
                 className={cn(
                     "flex! flex-col gap-0 overflow-hidden border-0 bg-background p-0 shadow-none sm:rounded-[30px] sm:border sm:shadow-[0_30px_80px_-32px_rgba(15,23,42,0.45)]",
                     "h-[100dvh] max-h-[100dvh] w-full max-w-full sm:h-[min(700px,92dvh)] sm:max-h-[92dvh]",
@@ -704,6 +730,29 @@ const CreatePostDialog = ({ open, onOpenChange, selectedDate }: PropsType) => {
 
                 {/* ── Footer (boutons de publication toujours visibles) ── */}
                 <div className="shrink-0 border-t border-border/70 bg-background px-4 py-3 sm:px-6">
+                    <div className="mb-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground empty:hidden">
+                        {hasConnectedChannel && recommendedTimes.length > 0 && (
+                            <>
+                                <span>Heures conseillées</span>
+                                {recommendedTimes.map((time) => (
+                                    <button
+                                        key={time}
+                                        type="button"
+                                        aria-pressed={timeSlot === time}
+                                        onClick={() => setTimeSlot(time)}
+                                        className={cn("rounded-full border px-2.5 py-0.5 font-medium", timeSlot === time ? "border-primary bg-primary text-primary-foreground" : "border-border text-foreground hover:border-primary")}
+                                    >
+                                        {time}
+                                    </button>
+                                ))}
+                            </>
+                        )}
+                        {whatsappText.trim() && (
+                            <button type="button" onClick={shareOnWhatsApp} className="ml-auto pl-2 font-semibold text-foreground underline decoration-primary decoration-2 underline-offset-4">
+                                Envoyer sur WhatsApp
+                            </button>
+                        )}
+                    </div>
                     {hasConnectedChannel ? (
                         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                             <Button

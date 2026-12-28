@@ -394,13 +394,13 @@ const ListView = ({ setCreatePostModalOpen }: {
                                 </p>
 
                                 <div className="flex items-center gap-2">
-                                  {post.published_url && post.status === "published" ? (
+                                  {post.status === "published" ? (post.published_url && (
                                     <Button asChild variant="outline" className="rounded-full h-7 px-3 text-xs border-hairline hover:border-lemon/30 hover:bg-lemon/8 transition-all">
                                       <a href={post.published_url} target="_blank" rel="noopener noreferrer">
                                         <ExternalLink className="h-3 w-3" />
                                         Voir la publication
                                       </a>
-                                    </Button>
+                                    </Button>)
                                   ) : (
                                     <>
                                       <Button

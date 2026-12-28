@@ -57,7 +57,7 @@ export async function POST(request: NextRequest) {
 
     if (!existingPage) {
       const planId = await resolvePlanForUserId(session.userId)
-      const limitCheck = await checkChannelConnectLimit(supabase, session.userId, planId, workspace.id)
+      const limitCheck = await checkChannelConnectLimit(supabase, session.userId, planId)
       if (!limitCheck.allowed) {
         return NextResponse.json(
           { error: limitCheck.message || "Limite de canaux atteinte pour votre forfait. Passez au forfait Pro." },

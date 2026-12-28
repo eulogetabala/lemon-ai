@@ -151,7 +151,7 @@ button[data-slot="button"] { cursor: pointer; }
 /* Force dark navy background on all sidebar inner layers */
 [data-slot="sidebar-inner"],
 [data-sidebar="sidebar"] {
-  background: linear-gradient(180deg, #0e111e 0%, #090c16 100%) !important;
+  background: var(--sidebar) !important;
 }
 [data-slot="sidebar-container"] {
   background: transparent !important;
@@ -327,7 +327,7 @@ button[data-slot="button"] { cursor: pointer; }
 /* ── Sidebar: always midnight indigo regardless of theme ── */
 [data-slot="sidebar-inner"],
 [data-sidebar="sidebar"] {
-  background: linear-gradient(180deg, #0e111e 0%, #090c16 100%) !important;
+  background: var(--sidebar) !important;
 }
 .dark [data-slot="sidebar-container"] {
   border-right: 1px solid rgba(255, 255, 255, 0.08) !important;

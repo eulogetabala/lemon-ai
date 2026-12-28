@@ -43,7 +43,7 @@ export function InstagramPreview({ text, images }: InstagramPreviewProps) {
               <AvatarImage src="./images/avatar.webp" />
               <AvatarFallback>LM</AvatarFallback>
             </Avatar>
-            <span className="text-sm font-semibold">Lemon</span>
+            <span className="text-sm font-semibold">Votre page</span>
           </div>
           <MoreHorizontal className="size-5 text-muted-foreground" />
         </div>

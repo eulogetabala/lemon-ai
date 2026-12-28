@@ -65,7 +65,7 @@ export const PLAN_CONFIGS: Record<PlanId, PlanConfig> = {
       "5 espaces de travail",
       "Support e-mail prioritaire",
       "Vue calendrier",
-      "Planification en masse",
+      "Planification en masse (bientôt)",
     ],
     highlight: true,
     badge: "Le plus populaire",
@@ -87,11 +87,11 @@ export const PLAN_CONFIGS: Record<PlanId, PlanConfig> = {
       "Tout ce qui est inclus dans Pro",
       "Espaces de travail illimités",
       "Collaboration d'équipe et rôles",
-      "Workflows d'approbation",
-      "Rapports en marque blanche",
-      "Liens personnalisés à votre marque",
+      "Workflows d'approbation (bientôt)",
+      "Rapports en marque blanche (bientôt)",
+      "Liens personnalisés à votre marque (bientôt)",
       "Support dédié",
-      "Accès API",
+      "Accès API (bientôt)",
     ],
     highlight: false,
     badge: null,
@@ -223,6 +223,11 @@ export function getPlanFromClerkHas(
   }
 
   return "free";
+}
+
+/** How many of `incoming` posts go past the monthly quota. */
+export function postsOverQuota(used: number, incoming: number, max: number): number {
+  return Math.min(incoming, Math.max(0, used + incoming - max));
 }
 
 export function computePlanExpiry(interval: PlanInterval, from: Date = new Date()): string {

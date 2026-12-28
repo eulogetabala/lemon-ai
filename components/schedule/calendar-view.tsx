@@ -1,6 +1,7 @@
 
 "use client"
 
+import { toast } from "sonner"
 import { PostType } from "@/types/post.type"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { useQueryState } from "nuqs"
@@ -62,6 +63,11 @@ const CalendarView = ({
 
   const handlePostClick = (_post: PostType) => {
     const post = posts.find((post: PostType) => post.id === _post.id)
+    if (post?.status === "published") {
+      if (post.published_url) window.open(post.published_url, "_blank", "noopener,noreferrer")
+      else toast.info("Cette publication est déjà en ligne et ne peut plus être modifiée.")
+      return
+    }
     if (post) {
       setSelectedPostForEdit(post)
       setIsEditDialogOpen(true)

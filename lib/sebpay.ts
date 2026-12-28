@@ -72,12 +72,14 @@ export async function createSebpayCheckoutSession(
 
   const payload = {
     amount: params.amount,
-    currency: params.currency || "XOF",
+    currency: params.currency || "XAF",
     external_reference: params.externalReference,
     callback_url: params.callbackUrl,
     redirect_url: params.redirectUrl,
     description: params.description,
-    customer: params.customer,
+    customer_name: params.customer?.name || undefined,
+    customer_email: params.customer?.email || undefined,
+    customer_phone: internationalPhone(params.customer?.phone),
     metadata: params.metadata,
   };
 
@@ -137,7 +139,7 @@ export async function getSebpayCheckoutSession(sessionId: string): Promise<Sebpa
     transaction_status: data?.transaction_status || data?.status,
     status: data?.status || data?.transaction_status,
     amount: data?.amount,
-    currency: data?.currency || "XOF",
+    currency: data?.currency || "XAF",
     external_reference: data?.external_reference,
     transaction_id: data?.transaction_id || data?.reference,
     customer: data?.customer,
@@ -148,26 +150,33 @@ export async function getSebpayCheckoutSession(sessionId: string): Promise<Sebpa
 }
 
 /**
- * Verify webhook HMAC signature from Sebpay.
- * Header name: X-SebPay-Signature (or X-Sebpay-Signature)
+ * Verify a Sebpay webhook (https://app.sebpay.africa/fr/docs/webhooks).
+ * Header X-SebPay-Webhook-Signature: "t=<unix>,v1=<hex>", HMAC-SHA256 of "t.<raw body>"
+ * with the whsec_ secret. Two v1 values can be present for 24 h after the secret changes.
  */
 export function verifySebpayWebhookSignature(
   rawBody: string,
   signatureHeader: string | null | undefined,
-  secret?: string
+  secret = process.env.SEBPAY_WEBHOOK_SECRET
 ): boolean {
-  const secretKey = secret || process.env.SEBPAY_SECRET_KEY;
-  if (!secretKey || !signatureHeader) return false;
+  if (!secret || !signatureHeader) return false;
 
-  try {
-    const computed = crypto.createHmac("sha256", secretKey).update(rawBody).digest("hex");
-    const cleanHeader = signatureHeader.trim().toLowerCase();
-    const cleanComputed = computed.trim().toLowerCase();
+  const parts = signatureHeader.split(",").map((part) => part.trim().split("="));
+  const timestamp = parts.find(([key]) => key === "t")?.[1];
+  // Older than five minutes is refused, so a captured request cannot be replayed later.
+  if (!timestamp || !(Math.abs(Date.now() / 1000 - Number(timestamp)) <= 300)) return false;
 
-    if (cleanHeader.length !== cleanComputed.length) return false;
-    return crypto.timingSafeEqual(Buffer.from(cleanHeader), Buffer.from(cleanComputed));
-  } catch {
-    return false;
-  }
+  const computed = Buffer.from(crypto.createHmac("sha256", secret).update(`${timestamp}.${rawBody}`).digest("hex"));
+  return parts.some(([key, value]) => {
+    if (key !== "v1" || !value) return false;
+    const received = Buffer.from(value.toLowerCase());
+    return received.length === computed.length && crypto.timingSafeEqual(received, computed);
+  });
 }
 
+/** Sebpay pre-fills the phone only when it starts with the country prefix. */
+function internationalPhone(phone?: string | null): string | undefined {
+  const digits = phone?.replace(/\D/g, "").replace(/^00/, "");
+  if (!digits) return undefined;
+  return `+${digits.startsWith("242") ? digits : `242${digits}`}`;
+}

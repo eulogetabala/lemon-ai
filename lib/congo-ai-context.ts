@@ -328,26 +328,49 @@ export const LOCAL_EXPRESSIONS: Record<string, string[]> = {
   ],
 };
 
-// Jours fériés et événements Congo
+// Moments qui font vendre au Congo, avec un brouillon à compléter entre crochets.
+// "MM-DD" revient chaque année ; la paie revient chaque mois.
 export const CONGO_EVENTS = [
-  { date: "01-01", name: "Jour de l'An", emoji: "🎊" },
-  { date: "05-01", name: "Fête du Travail", emoji: "👷" },
-  { date: "06-05", name: "Fête Nationale de la Jeunesse", emoji: "🇨🇬" },
-  { date: "08-15", name: "Fête Nationale du Congo", emoji: "🇨🇬" },
-  { date: "11-01", name: "Toussaint", emoji: "🙏" },
-  { date: "12-25", name: "Noël", emoji: "🎄" },
+  { date: "01-01", name: "Jour de l'An", emoji: "🎊", draft: "Bonne année à toute notre clientèle ! Merci pour votre confiance. Cette année, on vous prépare [votre nouveauté]. On est ensemble 🎊" },
+  { date: "02-14", name: "Saint-Valentin", emoji: "❤️", draft: "Saint-Valentin : faites plaisir avec [votre produit] à [prix] FCFA. Commandez avant le 14 au [numéro WhatsApp] ❤️" },
+  { date: "03-08", name: "Journée des droits des femmes", emoji: "💐", draft: "Bonne fête à toutes les femmes ! Pour le 8 mars : [votre offre] à [prix] FCFA. Réservez au [numéro WhatsApp] 💐" },
+  { date: "05-01", name: "Fête du Travail", emoji: "👷", draft: "Bonne fête du Travail à toutes celles et ceux qui se lèvent tôt ! Nos horaires du 1er mai : [horaires]." },
+  { date: "06-05", name: "Fête Nationale de la Jeunesse", emoji: "🇨🇬", draft: "Spécial jeunesse : [votre offre] à [prix] FCFA. Passez à [votre adresse] 🇨🇬" },
+  { date: "08-15", name: "Fête Nationale du Congo", emoji: "🇨🇬", draft: "Bonne fête de l'Indépendance ! Pour le 15 août : [votre offre] à [prix] FCFA. Commandes au [numéro WhatsApp] 🇨🇬" },
+  { date: "10-01", name: "Rentrée scolaire", emoji: "🎒", draft: "C'est la rentrée ! [Votre produit ou service] pour bien démarrer, à partir de [prix] FCFA. Disponible à [votre adresse] 🎒" },
+  { date: "11-01", name: "Toussaint", emoji: "🙏", draft: "En ce jour de la Toussaint, nos pensées vont à toutes les familles. Nos horaires : [horaires] 🙏" },
+  { date: "11-28", name: "Fête de la République", emoji: "🇨🇬", draft: "Bonne fête de la République ! Nos horaires du 28 novembre : [horaires]. On reste joignables au [numéro WhatsApp] 🇨🇬" },
+  { date: "12-25", name: "Noël", emoji: "🎄", draft: "Préparez Noël chez nous : [votre produit] à [prix] FCFA. Commandez avant le 23 au [numéro WhatsApp] 🎄" },
+  { date: "12-31", name: "Réveillon", emoji: "🥂", draft: "Pour un réveillon réussi : [votre offre] à [prix] FCFA. Dernières commandes au [numéro WhatsApp] 🥂" },
 ];
 
-export function getUpcomingCongoEvents(
-  daysAhead = 14
-): typeof CONGO_EVENTS {
-  const now = new Date();
-  const year = now.getFullYear();
-  return CONGO_EVENTS.filter((evt) => {
-    const [month, day] = evt.date.split("-").map(Number);
-    const evtDate = new Date(year, month - 1, day);
-    const diff =
-      (evtDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24);
-    return diff >= 0 && diff <= daysAhead;
+const PAYDAY = {
+  name: "Fin de mois : la paie tombe",
+  emoji: "💸",
+  draft: "La paie est là ! Faites-vous plaisir : [votre produit] à [prix] FCFA. Paiement Mobile Money accepté. Écrivez-nous au [numéro WhatsApp] 💸",
+};
+
+export type CongoMoment = { name: string; emoji: string; draft: string; date: Date; inDays: number };
+
+export function getUpcomingCongoEvents(daysAhead = 45, now = new Date()): CongoMoment[] {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const year = today.getFullYear();
+  const dated = CONGO_EVENTS.flatMap(({ date, ...event }) => {
+    const [month, day] = date.split("-").map(Number);
+    return [year, year + 1].map((y) => ({ ...event, date: new Date(y, month - 1, day) }));
   });
+  const paydays = [0, 1].map((i) => ({ ...PAYDAY, date: new Date(year, today.getMonth() + i, 28) }));
+  return [...dated, ...paydays]
+    .map((event) => ({ ...event, inDays: Math.round((event.date.getTime() - today.getTime()) / 86_400_000) }))
+    .filter((event) => event.inDays >= 0 && event.inDays <= daysAhead)
+    .sort((a, b) => a.inDays - b.inDays);
+}
+
+/** "07h-08h" → "07:00". Recommandations générales, pas des mesures du compte. */
+export function getRecommendedTimes(channelType: string): string[] {
+  const hours = CONGO_OPTIMAL_HOURS[channelType.toUpperCase()];
+  if (!hours) return [];
+  return [hours.morning, hours.noon, hours.evening]
+    .filter((range): range is string => Boolean(range))
+    .map((range) => `${range.slice(0, 2)}:00`);
 }

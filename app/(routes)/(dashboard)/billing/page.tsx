@@ -16,6 +16,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import CreditsWallet from "@/components/credits/credits-wallet";
 import { cn } from "@/lib/utils";
 import { PLAN_CONFIGS, type PlanId, type PlanInterval } from "@/lib/plan-limits";
 
@@ -25,6 +26,38 @@ const PLAN_ICONS: Record<PlanId, any> = {
   team: Users,
   enterprise: Building2,
 };
+
+// Monthly quota of the free plan, with credits to go past it.
+function QuotaPanel() {
+  const { data } = useQuery<{ used: number; max: number | null; enabled: boolean }>({
+    queryKey: ["quota"],
+    queryFn: async () => {
+      const res = await fetch("/api/credits/balance");
+      if (!res.ok) throw new Error("Quota indisponible");
+      return res.json();
+    },
+  });
+  if (!data || data.max === null) return null;
+  const reached = data.used >= data.max;
+  return (
+    <div className="mb-6 flex flex-col gap-4">
+      <div className="rounded-2xl border border-hairline bg-white p-5">
+        <p className="text-sm font-bold text-ink">
+          {data.used} publication{data.used > 1 ? "s" : ""} sur {data.max} ce mois-ci
+        </p>
+        <div className="mt-3 h-2 rounded-full bg-mist">
+          <div className="h-full rounded-full bg-lemon" style={{ width: `${Math.min(100, (data.used / data.max) * 100)}%` }} />
+        </div>
+        {reached && <p className="mt-2 text-xs text-mute">Quota atteint : passez à Pro{data.enabled ? " ou rechargez des crédits" : ""}.</p>}
+      </div>
+      {data.enabled && (
+        <div className="rounded-2xl bg-ink p-3">
+          <CreditsWallet />
+        </div>
+      )}
+    </div>
+  );
+}
 
 function BillingPageContent() {
   const router = useRouter();
@@ -112,7 +145,7 @@ function BillingPageContent() {
           Choisissez votre <span className="hi-swipe px-1.5">offre</span>
         </h1>
         <p className="text-[15px] text-mute max-w-lg mx-auto mt-3 leading-relaxed">
-          Paiement sécurisé en FCFA par Mobile Money (MTN, Moov, Orange, Wave) ou carte bancaire via Sebpay.
+          Paiement sécurisé en FCFA par Mobile Money (MTN, Airtel) ou carte bancaire via Sebpay.
         </p>
 
         {/* Interval toggle */}
@@ -144,6 +177,8 @@ function BillingPageContent() {
           </button>
         </div>
       </div>
+
+      <QuotaPanel />
 
       {/* Plans grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">

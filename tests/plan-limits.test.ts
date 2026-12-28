@@ -5,10 +5,10 @@ import {
   getPlanFromClerkHas,
   resolvePlanFromMetadata,
   getCheckoutAmountFCFA,
+  postsOverQuota,
 } from "../lib/plan-limits.ts";
 import {
   checkChannelConnectLimit,
-  checkMonthlyPostsLimit,
 } from "../lib/plan-limits-server.ts";
 
 test("PLAN_CONFIGS holds strict quotas for all plans in FCFA", () => {
@@ -115,41 +115,10 @@ test("checkChannelConnectLimit strictly limits Free plan to 1 channel", async ()
   assert.equal(resPro.allowed, true);
 });
 
-test("checkMonthlyPostsLimit strictly enforces 10 posts per month on Free plan", async () => {
-  const mockSupabase9 = {
-    from: () => ({
-      select: () => ({
-        eq: () => ({
-          gte: () => ({
-            lte: async () => ({ count: 9, error: null }),
-          }),
-        }),
-      }),
-    }),
-  };
-
-  const res1 = await checkMonthlyPostsLimit(mockSupabase9, "user_123", "free", 1);
-  assert.equal(res1.allowed, true);
-  assert.equal(res1.currentMonthCount, 9);
-  assert.equal(res1.maxCount, 10);
-
-  const mockSupabase10 = {
-    from: () => ({
-      select: () => ({
-        eq: () => ({
-          gte: () => ({
-            lte: async () => ({ count: 10, error: null }),
-          }),
-        }),
-      }),
-    }),
-  };
-
-  const res2 = await checkMonthlyPostsLimit(mockSupabase10, "user_123", "free", 1);
-  assert.equal(res2.allowed, false);
-  assert.equal(res2.currentMonthCount, 10);
-  assert.match(res2.message || "", /limité à 10 publications/);
-
-  const resPro = await checkMonthlyPostsLimit(mockSupabase10, "user_123", "pro", 5);
-  assert.equal(resPro.allowed, true);
+test("postsOverQuota counts only what goes past the monthly quota", () => {
+  assert.equal(postsOverQuota(9, 1, 10), 0);
+  assert.equal(postsOverQuota(10, 1, 10), 1);
+  assert.equal(postsOverQuota(8, 5, 10), 3);
+  assert.equal(postsOverQuota(25, 2, 10), 2);
+  assert.equal(postsOverQuota(500, 5, Infinity), 0);
 });

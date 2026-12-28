@@ -12,7 +12,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { CREDIT_PACKS, type CreditPack, formatFCFA } from "@/lib/credits";
+import { CREDIT_PACKS, type CreditPack, formatFCFA } from "@/lib/credit-packs";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -115,7 +115,7 @@ export default function CreditsWallet() {
             Recharger mes crédits de publication
           </DialogTitle>
           <p className="mt-0.5 text-[11px] text-white/50">
-            1 crédit = 1 post publié · Utilisés uniquement quand la limite mensuelle est atteinte
+            1 crédit = 1 publication programmée au-delà du quota mensuel
           </p>
         </DialogHeader>
 

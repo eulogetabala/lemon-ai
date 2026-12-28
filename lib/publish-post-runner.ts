@@ -1,3 +1,4 @@
+import { sendFailureEmail } from "@/lib/alerts";
 import { getSupabaseAdminClient } from "@/lib/supabase-server";
 import { ImageObject, PostType } from "@/types/post.type";
 import { decrypt, encrypt } from "@/lib/encryption";
@@ -53,6 +54,26 @@ const defaultLogger = {
     console.error(`[publish-runner]`, msg, meta ?? ""),
 };
 
+const CLOCK_TOLERANCE_MS = 2_000;
+const ABANDONED_CLAIM_MS = 10 * 60 * 1000;
+
+// A server that stopped mid-publication leaves its claim behind. The post may or
+// may not be online, so it is marked failed for the user to check, never re-sent.
+async function failIfAbandoned(postId: string) {
+  const { data } = await getSupabaseAdminClient()
+    .from("scheduled_posts")
+    .select("status, provider_response")
+    .eq("id", postId)
+    .maybeSingle();
+  const claimedAt = (data?.provider_response as { claimedAt?: string } | null)?.claimedAt;
+  if (data?.status !== "queue" || !claimedAt) return;
+  if (Date.now() - new Date(claimedAt).getTime() < ABANDONED_CLAIM_MS) return;
+  await markPostFailed(
+    postId,
+    "Publication interrompue. Vérifiez sur le réseau qu'elle n'est pas déjà en ligne avant de réessayer."
+  );
+}
+
 export async function publishSingleScheduledPost(
   postId: string,
   logger: { info: (msg: string, meta?: Record<string, unknown>) => void; error: (msg: unknown, meta?: Record<string, unknown>) => void } = defaultLogger
@@ -65,6 +86,27 @@ export async function publishSingleScheduledPost(
   inFlight.add(postId);
   try {
     const supabase = getSupabaseAdminClient();
+
+    // Atomic claim: only one server can take a post, and only once it is due
+    // (an old timer or Inngest run must not publish a post that was moved later).
+    const { data: claimed, error: claimError } = await supabase
+      .from("scheduled_posts")
+      .update({ provider_response: { claimedAt: new Date().toISOString() } })
+      .eq("id", postId)
+      .eq("status", "queue")
+      .lte("scheduled_at", new Date(Date.now() + CLOCK_TOLERANCE_MS).toISOString())
+      .is("provider_response->>claimedAt", null)
+      .select("id");
+
+    if (claimError) {
+      logger.error("Claim failed", { postId, message: claimError.message });
+      return { published: false, skipped: true, postId, reason: "claim_failed" };
+    }
+    if (!claimed?.length) {
+      await failIfAbandoned(postId);
+      return { published: false, skipped: true, postId, reason: "not_due_or_already_claimed" };
+    }
+
     const { data, error } = await supabase
       .from("scheduled_posts")
       .select("*, user_channels(*, channel_types(id, type, name))")
@@ -847,7 +889,7 @@ async function markPostFailed(
   providerResponse?: Record<string, unknown>
 ) {
   const supabase = getSupabaseAdminClient();
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("scheduled_posts")
     .update({
       status: "failed",
@@ -858,9 +900,12 @@ async function markPostFailed(
       provider_response: providerResponse ?? {},
       error_message: errorMessage,
     })
-    .eq("id", postId);
+    .eq("id", postId)
+    .select("user_id, content");
 
   if (error) throw error;
+  const post = data?.[0];
+  if (post) await sendFailureEmail(post.user_id, postId, normalizeSocialPostText(post.content || ""), errorMessage);
 }
 
 function formatLinkedInText(text: string): string {

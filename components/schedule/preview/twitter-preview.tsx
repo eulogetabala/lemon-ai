@@ -20,7 +20,7 @@ export function TwitterPreview({ text, images,profileImage,handle }: TwitterPrev
           </Avatar>
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-1.5">
-              <span className="text-sm font-bold">{handle || "Lemon"}</span>
+              <span className="text-sm font-bold">{handle || "Votre page"}</span>
               <span className="text-xs text-muted-foreground">@{handle || "lemon"}</span>
             </div>
             <p className="mt-1 text-sm whitespace-pre-wrap break-words">
