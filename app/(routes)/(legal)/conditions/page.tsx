@@ -8,7 +8,7 @@ export default function TermsPage() {
       <h1>Conditions d’utilisation</h1>
       <p>Dernière mise à jour : 29 décembre 2026.</p>
       <p>
-        KORAPULSE est édité par Connect (<a href="mailto:connect18@gmail.com">connect18@gmail.com</a>). En créant un
+        KORAPULSE est édité par la société CODE GENESIS (<a href="mailto:connect18@gmail.com">connect18@gmail.com</a>). En créant un
         compte, vous acceptez ces conditions.
       </p>
 

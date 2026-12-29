@@ -204,7 +204,7 @@ export default function LandingPage() {
           <Link href="/conditions">Conditions</Link>
           <Link href="/suppression-des-donnees">Suppression des données</Link>
         </nav>
-        <p>© {new Date().getFullYear()} KORAPULSE</p>
+        <p>© {new Date().getFullYear()} KORAPULSE, un produit de CODE GENESIS</p>
       </footer>
     </div>
   );

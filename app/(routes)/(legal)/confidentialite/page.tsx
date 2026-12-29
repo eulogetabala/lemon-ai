@@ -9,7 +9,7 @@ export default function PrivacyPage() {
       <p>Dernière mise à jour : 29 décembre 2026.</p>
       <p>
         KORAPULSE est un service de gestion et de programmation de publications sur les réseaux sociaux, édité par
-        Connect. Contact : <a href="mailto:connect18@gmail.com">connect18@gmail.com</a>.
+        CODE GENESIS (SA), 1880, rue Okaye Ndolo, Nkombo, Brazzaville. Contact : <a href="mailto:connect18@gmail.com">connect18@gmail.com</a>.
       </p>
 
       <h2>Données que nous traitons</h2>
@@ -68,7 +68,7 @@ export default function PrivacyPage() {
 
       <h2 lang="en">Summary in English</h2>
       <p lang="en">
-        KORAPULSE, published by Connect, uses account data and Facebook/Instagram data only to publish content and show
+        KORAPULSE, published by CODE GENESIS, uses account data and Facebook/Instagram data only to publish content and show
         statistics at the user’s request. We never sell this data or use it for advertising. Access tokens are stored
         encrypted. To request deletion, see the <a href="/suppression-des-donnees">data deletion instructions</a>.
       </p>
