@@ -200,6 +200,9 @@ export default function LandingPage() {
             </a>
           ))}
           <Link href="/sign-in">Se connecter</Link>
+          <Link href="/confidentialite">Confidentialité</Link>
+          <Link href="/conditions">Conditions</Link>
+          <Link href="/suppression-des-donnees">Suppression des données</Link>
         </nav>
         <p>© {new Date().getFullYear()} KORAPULSE</p>
       </footer>

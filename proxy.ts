@@ -5,6 +5,10 @@ const isPublicRoute = createRouteMatcher([
   '/sign-up(.*)',
   '/',
   '/api/inngest',
+  // Legal pages, read by visitors and by the social networks' reviewers.
+  '/confidentialite',
+  '/conditions',
+  '/suppression-des-donnees',
   // Sebpay calls these without a session; each route verifies the HMAC signature.
   '/api/billing/webhook',
   '/api/credits/webhook',
